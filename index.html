@@ -64,19 +64,59 @@
         return (rngSeed-1)/2147483646;
       }
 
-      const isMobile=('ontouchstart' in window)||(navigator.maxTouchPoints>0);
+      // toque principal (celular/tablet); notebook com tela de toque + mouse NÃO conta como mobile
+      const isMobile=window.matchMedia?window.matchMedia('(pointer: coarse)').matches:(('ontouchstart' in window)||(navigator.maxTouchPoints>0));
+
+      // Tamanho LÓGICO do jogo (px CSS): o jogo desenha em cima dele em qualquer aparelho
+      let VW=0,VH=0;
 
       function resizeCanvas(){
         const vw=window.visualViewport?window.visualViewport.width:window.innerWidth;
         const vh=window.visualViewport?window.visualViewport.height:window.innerHeight;
-        // nitidez mobile (Retina) — sem reduzir qualidade
-        const dpr=Math.min(window.devicePixelRatio||1, 2);
-        canvas.width=Math.floor(vw*dpr);
-        canvas.height=Math.floor(vh*dpr);
+        const oldW=VW,oldH=VH;
+
+        // resolução interna limitada (mobile 1.5x, PC 2x): nítido e bem mais leve que 3x
+        const scale=Math.min(window.devicePixelRatio||1,isMobile?1.5:2);
+
+        VW=Math.floor(vw);
+        VH=Math.floor(vh);
+        canvas.width=Math.floor(vw*scale);
+        canvas.height=Math.floor(vh*scale);
         canvas.style.width=vw+'px';
         canvas.style.height=vh+'px';
+
+        // o jogo desenha em coordenadas lógicas; a transformação converte para pixels reais
+        ctx.setTransform(canvas.width/VW,0,0,canvas.height/VH,0,0);
         ctx.imageSmoothingEnabled=true;
         try{ctx.imageSmoothingQuality='high'}catch(e){}
+
+        // só reposiciona depois da 1ª vez (rotação da tela, barra do navegador)
+        if(oldW)relayoutAfterResize(oldH);
+      }
+
+      // Reposiciona o que depende do tamanho da tela
+      function relayoutAfterResize(oldH){
+        const dh=VH-oldH;
+
+        if(menuButtons.length)setupMenuButtons();
+        if(isPaused)setupPauseButtons();
+        if(gameState==='dead')createDeathButtons();
+
+        if(gameState==='floor_transition'&&transitionBtn){
+          transitionBtn.x=VW/2-120;
+          transitionBtn.y=VH/2+50;
+        }
+
+        // aliados: x pela posição relativa; y mantém a distância do rodapé
+        partyAllies.forEach(a=>{
+          a.x=VW*({valeria:0.25,lucian:0.5,liora:0.75}[a.key]||0.5);
+          a.y+=dh;
+        });
+        barrierY+=dh;
+
+        // chefe volta ao centro (o Ignis anda sozinho)
+        if(boss&&boss.kind!=='ignis')boss.x=(VW-boss.w)/2;
+        player.x=Math.min(player.x,VW-player.size);
       }
       resizeCanvas();
       window.addEventListener('resize',resizeCanvas);
@@ -260,10 +300,6 @@
         if(['title','menu','dead'].includes(gameState))stopBgm();
       }
 
-      function addParticle(p){
-        particles.push(p);
-        if(particles.length>MAX_PARTICLES)particles.splice(0,particles.length-MAX_PARTICLES);
-      }
 
       function playSwordSfx(){
         const s=sfxSwordPool.find(a=>a.paused||a.ended)||sfxSwordPool[0];
@@ -537,7 +573,7 @@
           scaleAfter80=d.scaleAfter80||0;swordRange=d.swordRange||70;swordHit=d.swordHit||58;
           player.maxHp=d.playerMaxHp||10;player.hp=d.playerHp||player.maxHp;
           player.baseSpeed=d.playerBaseSpeed||3.8;player.speed=d.playerSpeed||player.baseSpeed;
-          player.x=canvas.width/2-player.size/2;player.y=canvas.height/2-player.size/2;
+          player.x=VW/2-player.size/2;player.y=VH/2-player.size/2;
           player.angle=Math.PI/2;player.dir='baixo';player.state='parado';player.frame=0;
           player.attackCooldown=0;player.fireCooldown=0;player.slashTimer=0;player.invincible=30;
           enemies=[];fireballs=[];enemyShots=[];particles=[];deathButtons=[];healParticles=[];
@@ -653,7 +689,7 @@
       }
 
       function drawCastleRoom(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='#2a2a2e';ctx.fillRect(0,0,w,h);
         ctx.fillStyle='#1c1c20';ctx.fillRect(0,h*0.62,w,h*0.38);
         ctx.fillStyle='#4a1c1c';
@@ -663,7 +699,7 @@
         ctx.fillStyle='#3a3a42';ctx.fillRect(w*0.12,h*0.08,28,h*0.54);ctx.fillRect(w*0.88-28,h*0.08,28,h*0.54);
       }
       function drawEchoDialogBg(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='#0a0e16';ctx.fillRect(0,0,w,h);
         ctx.strokeStyle='rgba(90,130,200,0.15)';ctx.lineWidth=2;
         for(let i=1;i<=7;i++){ctx.beginPath();ctx.arc(w/2,h*0.32,i*28,0,Math.PI*2);ctx.stroke()}
@@ -676,7 +712,7 @@
 
       function drawFlameDialogBg(){
         seedRng(11); // mesma sequência a cada frame: não pisca
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#1a0500');g.addColorStop(0.5,'#2a0a00');g.addColorStop(1,'#120400');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
@@ -688,7 +724,7 @@
       }
 
       function drawNarrationScreen(text){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
         ctx.fillStyle='#e8d5a3';ctx.font='20px Georgia,serif';ctx.textAlign='center';
         const maxW=w*0.75;
@@ -706,7 +742,7 @@
       }
 
       function drawEchoFloor(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='#0c1018';ctx.fillRect(0,0,w,h);
         ctx.strokeStyle='rgba(80,120,180,0.12)';ctx.lineWidth=2;
         for(let i=1;i<=8;i++){ctx.beginPath();ctx.arc(w/2,h*0.4,i*35,0,Math.PI*2);ctx.stroke()}
@@ -716,7 +752,7 @@
 
       function drawFlameFloor(){
         seedRng(7); // mesma sequência a cada frame: não pisca
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#1a0500');g.addColorStop(0.5,'#2a0c00');g.addColorStop(1,'#3a1200');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
@@ -738,7 +774,7 @@
 
       function updateFlameParticles(){
         if(getTheme().detail!=='flames')return;
-        if(Math.random()<0.4)flameParticles.push({x:Math.random()*canvas.width,y:canvas.height*0.75+Math.random()*canvas.height*0.2,vy:-0.8-Math.random()*1.5,vx:(Math.random()-0.5)*0.6,life:40+Math.random()*40,size:2+Math.random()*4,hue:20+Math.random()*30});
+        if(Math.random()<0.4)flameParticles.push({x:Math.random()*VW,y:VH*0.75+Math.random()*VH*0.2,vy:-0.8-Math.random()*1.5,vx:(Math.random()-0.5)*0.6,life:40+Math.random()*40,size:2+Math.random()*4,hue:20+Math.random()*30});
         for(let i=flameParticles.length-1;i>=0;i--){const p=flameParticles[i];p.x+=p.vx;p.y+=p.vy;p.life--;p.size*=0.98;if(p.life<=0||p.size<0.5)flameParticles.splice(i,1)}
       }
 
@@ -758,15 +794,16 @@
         // o fundo de chamas tem brilho animado (Date.now), então não usa cache
         if(theme.detail==='flames'){renderFloorBackground(theme);return}
 
-        const key=theme.name+'|'+canvas.width+'x'+canvas.height;
+        const key=theme.name+'|'+VW+'x'+VH;
 
         if(bgCache.key!==key){
           const off=document.createElement('canvas');
-          off.width=canvas.width;
+          off.width=canvas.width; // resolução real (a mesma da tela)
           off.height=canvas.height;
 
           const mainCtx=ctx;
           ctx=off.getContext('2d'); // troca o contexto só durante este desenho
+          ctx.setTransform(off.width/VW,0,0,off.height/VH,0,0);
           try{
             renderFloorBackground(theme);
           }finally{
@@ -777,11 +814,11 @@
           bgCache.key=key;
         }
 
-        ctx.drawImage(bgCache.canvas,0,0);
+        ctx.drawImage(bgCache.canvas,0,0,VW,VH);
       }
 
       function renderFloorBackground(theme){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         if(theme.detail==='echo'){drawEchoFloor();return}
         if(theme.detail==='flames'){drawFlameFloor();return}
         if(theme.detail==='throne'){drawThroneBg();return}
@@ -867,7 +904,7 @@
       }
 
       function drawDialogBox(speaker,text,portraitKey){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         if(portraitKey&&portraits[portraitKey]){
           const img=portraits[portraitKey];
           const maxH=Math.min(h*0.42,300);
@@ -897,11 +934,11 @@
       }
 
       function setupPartyAllies(){
-        const stopY=canvas.height-92;
+        const stopY=VH-92;
         partyAllies=[
-          {key:'valeria',x:canvas.width*0.25,y:stopY,size:52},
-          {key:'lucian',x:canvas.width*0.50,y:stopY,size:52},
-          {key:'liora',x:canvas.width*0.75,y:stopY,size:52}
+          {key:'valeria',x:VW*0.25,y:stopY,size:52},
+          {key:'lucian',x:VW*0.50,y:stopY,size:52},
+          {key:'liora',x:VW*0.75,y:stopY,size:52}
         ];
         barrierY=stopY-8;
       }
@@ -935,9 +972,9 @@
           g0.addColorStop(0.5,`rgba(140,210,255,${0.28*pulse})`);
           g0.addColorStop(0.65,`rgba(100,180,255,${0.12*pulse})`);
           g0.addColorStop(1,'rgba(60,140,255,0)');
-          ctx.fillStyle=g0;ctx.fillRect(0,barrierY-14,canvas.width,32);
+          ctx.fillStyle=g0;ctx.fillRect(0,barrierY-14,VW,32);
           ctx.strokeStyle=`rgba(160,220,255,${0.55+pulse*0.25})`;ctx.lineWidth=2.5;
-          ctx.beginPath();ctx.moveTo(0,barrierY);ctx.lineTo(canvas.width,barrierY);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(0,barrierY);ctx.lineTo(VW,barrierY);ctx.stroke();
         }
 
         partyAllies.forEach(a=>{
@@ -980,7 +1017,7 @@
       }
 
       function setupMenuButtons(){
-        const cx=canvas.width/2,cy=canvas.height/2;
+        const cx=VW/2,cy=VH/2;
         menuButtons=[
           {text:'Novo Jogo',x:cx-140,y:cy-10,w:280,h:52,action:()=>{startNewGame()}},
           {text:'Carregar Jogo',x:cx-140,y:cy+60,w:280,h:52,action:()=>{if(!loadGame())saveMsgTimer=90},disabled:!hasSave}
@@ -988,7 +1025,7 @@
       }
 
       function setupPauseButtons(){
-        const cx=canvas.width/2,cy=canvas.height/2;
+        const cx=VW/2,cy=VH/2;
         pauseButtons=[
           {text:'Continuar',x:cx-130,y:cy-30,w:260,h:46,action:()=>{isPaused=false}},
           {text:'Salvar Jogo',x:cx-130,y:cy+30,w:260,h:46,action:()=>{saveGame()}},
@@ -1225,7 +1262,7 @@
         swordRange=70;swordHit=58;
         player.baseSpeed=3.8;player.speed=3.8;
         player.maxHp=10;player.hp=10;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height/2-player.size/2;
+        player.x=VW/2-player.size/2;player.y=VH/2-player.size/2;
         player.angle=Math.PI/2;player.dir='baixo';player.state='parado';player.frame=0;
         player.attackCooldown=0;player.fireCooldown=0;player.slashTimer=0;player.invincible=0;
         enemies=[];fireballs=[];enemyShots=[];particles=[];deathButtons=[];healParticles=[];
@@ -1288,11 +1325,11 @@
         gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.45;player.invincible=0;
-        const maxH=Math.min(canvas.height*0.22,120);
+        player.x=VW/2-player.size/2;player.y=VH*0.45;player.invincible=0;
+        const maxH=Math.min(VH*0.22,120);
         const img=tempestasSp;const dw=img?img.width*(maxH/img.height):80;
 
-        boss={x:(canvas.width-dw)/2,y:18,w:dw,h:maxH,hp:670,maxHp:670,shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
+        boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:670,maxHp:670,shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
         bossProjectiles=[];groundMarks=[];allyShootTimer=600;openingDone=true;openingWait=0;
         lucianBalloon=null;lioraBalloon=null;valeriaBalloon=null;
         // phase 2 + openingDone: ataca desde o início do andar (sem esperar o jogador)
@@ -1304,12 +1341,12 @@
         gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.55;player.invincible=0;
-        const maxH=Math.min(canvas.height*0.24,130);
+        player.x=VW/2-player.size/2;player.y=VH*0.55;player.invincible=0;
+        const maxH=Math.min(VH*0.24,130);
         const img=ignisSp;const dw=img?img.width*(maxH/img.height):90;
 
         boss={
-          x:(canvas.width-dw)/2,y:20,w:dw,h:maxH,
+          x:(VW-dw)/2,y:20,w:dw,h:maxH,
           hp:900,maxHp:900,
           shootCd:80,phase:1,phaseTimer:0,anim:0,
           kind:'ignis',vx:1.0,absorbed:0,dashCd:0,ringCd:200,
@@ -1329,13 +1366,13 @@
         gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.62;player.invincible=40;
-        const maxH=Math.min(canvas.height*0.48,320);
+        player.x=VW/2-player.size/2;player.y=VH*0.62;player.invincible=40;
+        const maxH=Math.min(VH*0.48,320);
         const img=typhonSp;
-        const dw=img?img.width*(maxH/img.height):Math.min(canvas.width*0.5,280);
+        const dw=img?img.width*(maxH/img.height):Math.min(VW*0.5,280);
         const dh=maxH;
         boss={
-          x:(canvas.width-dw)/2,y:18,w:dw,h:dh,
+          x:(VW-dw)/2,y:18,w:dw,h:dh,
           hp:6100,maxHp:6100,anim:0,kind:'dragon',phase:1,
           shootCd:120,windCd:200,reflectCd:450,crackCd:180,grabCd:250
         };
@@ -1364,9 +1401,9 @@
         phase2ShotCd=0;
         setupPartyAllies();
         // amigos mais embaixo, “caídos”
-        partyAllies.forEach(a=>{a.y=canvas.height-70;a.down=true});
-        player.x=canvas.width/2-player.size/2;
-        player.y=canvas.height*0.55;
+        partyAllies.forEach(a=>{a.y=VH-70;a.down=true});
+        player.x=VW/2-player.size/2;
+        player.y=VH*0.55;
         player.hp=player.maxHp;
         player.invincible=30;
         lioraBalloon={text:'Preciso proteger meus amigos. Vou rebater os ataques dele.',timer:360}; // ~6s
@@ -1423,11 +1460,11 @@
         reflectWindow=0;
         setupPartyAllies();
         partyAllies.forEach(a=>{
-          if(a.key==='lucian'){a.down=true;a.y=canvas.height-70}
+          if(a.key==='lucian'){a.down=true;a.y=VH-70}
           else a.down=false;
         });
-        player.x=canvas.width/2-player.size/2;
-        player.y=canvas.height*0.52;
+        player.x=VW/2-player.size/2;
+        player.y=VH*0.52;
         player.hp=player.maxHp;
         player.invincible=45;
         if(boss){
@@ -1444,7 +1481,7 @@
       }
 
       function drawThroneBg(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#0c0408');g.addColorStop(0.5,'#1a0a10');g.addColorStop(1,'#0a0508');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
@@ -1525,14 +1562,14 @@
             let tx,ty;
             if(pattern===0){
               // meio (entre os amigos / no centro)
-              tx=canvas.width/2;
-              ty=canvas.height-80;
+              tx=VW/2;
+              ty=VH-80;
             }else if(pattern===1){
-              tx=canvas.width*0.22;
-              ty=canvas.height-80;
+              tx=VW*0.22;
+              ty=VH-80;
             }else{
-              tx=canvas.width*0.78;
-              ty=canvas.height-80;
+              tx=VW*0.78;
+              ty=VH-80;
             }
             const sx=boss.x+boss.w/2;
             const sy=boss.y+boss.h*0.35;
@@ -1570,7 +1607,7 @@
               }
             }else{
               // acertou a zona dos amigos (parte de baixo)
-              if(phase2Shot.y>=canvas.height-100){
+              if(phase2Shot.y>=VH-100){
                 partyHP-=50;
                 for(let k=0;k<12;k++)particles.push({x:phase2Shot.x,y:phase2Shot.y,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,size:3,life:20,color:'#ff4466'});
                 phase2Shot=null;
@@ -1678,8 +1715,8 @@
         boss.crackCd=Math.max(0,(boss.crackCd||0)-1);
         if(boss.crackCd<=0&&floorCracks.length<3&&Math.random()<0.006){
           floorCracks.push({
-            x:60+Math.random()*(canvas.width-120),
-            y:canvas.height*0.48+Math.random()*canvas.height*0.22,
+            x:60+Math.random()*(VW-120),
+            y:VH*0.48+Math.random()*VH*0.22,
             w:42+Math.random()*48,h:12,life:280,dmg:5
           });
           boss.crackCd=240+Math.random()*90;
@@ -1809,10 +1846,10 @@
 
         let side=isLateSpawn()?Math.floor(Math.random()*3):Math.floor(Math.random()*4);
         let x,y;
-        if(side===0){x=Math.random()*canvas.width;y=-size-20}
-        else if(side===1){x=canvas.width+size+20;y=Math.random()*canvas.height*0.7}
-        else if(side===2){x=-size-20;y=Math.random()*canvas.height*0.7}
-        else{x=Math.random()*canvas.width;y=canvas.height+size+20}
+        if(side===0){x=Math.random()*VW;y=-size-20}
+        else if(side===1){x=VW+size+20;y=Math.random()*VH*0.7}
+        else if(side===2){x=-size-20;y=Math.random()*VH*0.7}
+        else{x=Math.random()*VW;y=VH+size+20}
         enemies.push({x,y,size,hp,maxHp:hp,speed:spd,damage:dmg,alive:true,anim:Math.random()*Math.PI*2,canShoot,shootCd:canShoot?(80+Math.random()*50):0,kind,spriteId});
       }
 
@@ -1966,7 +2003,7 @@
         const alive=enemies.some(e=>e.alive);
         if(!alive&&spawnQueue<=0&&kills>=killsNeeded){
           pendingSpecial=null;
-          if(f.name.includes('Andar 10'))pendingSpecial='post10';
+          if(f.name.startsWith('Andar 10 ') /* não confunde com Andar 100 */)pendingSpecial='post10';
           else if(f.name.includes('Andar 50'))pendingSpecial='post50';
           else if(f.name.includes('Andar 60'))pendingSpecial='post60';
           else if(f.name.includes('Andar 80'))pendingSpecial='post80';
@@ -2030,18 +2067,18 @@
       function startRescueCutscene(){
         gameState='rescue';rescueStep=0;rescueTimer=0;healParticles=[];particles=[];friendShots=[];
         showFriends=false;dialogFade=0;player.hp=2;
-        player.x=canvas.width/2-22;player.y=canvas.height*0.58;
-        const cx=canvas.width/2,frontY=-100;
+        player.x=VW/2-22;player.y=VH*0.58;
+        const cx=VW/2,frontY=-100;
         rescueMonsters=[
           {x:cx-39,y:frontY,size:78,speed:0.30,alive:true,anim:0,alpha:1,dying:false},
           {x:cx-39-95,y:frontY-70,size:74,speed:0.28,alive:true,anim:1,alpha:1,dying:false},
           {x:cx-39+95,y:frontY-70,size:74,speed:0.28,alive:true,anim:2,alpha:1,dying:false}
         ];
-        const baseY=canvas.height+50,stopY=canvas.height-92;
+        const baseY=VH+50,stopY=VH-92;
         friendActors=[
-          {key:'valeria',x:canvas.width*0.25,y:baseY,ty:stopY,size:56},
-          {key:'lucian',x:canvas.width*0.50,y:baseY,ty:stopY,size:56},
-          {key:'liora',x:canvas.width*0.75,y:baseY,ty:stopY,size:56}
+          {key:'valeria',x:VW*0.25,y:baseY,ty:stopY,size:56},
+          {key:'lucian',x:VW*0.50,y:baseY,ty:stopY,size:56},
+          {key:'liora',x:VW*0.75,y:baseY,ty:stopY,size:56}
         ];
       }
 
@@ -2051,7 +2088,7 @@
         pendingFloorIndex=floorIndex+1;
         if(pendingFloorIndex>=floorOrder.length){gameState='victory';transitionBtn=null;skipBtn.style.display='none';return}
         transitionName=floors[floorOrder[pendingFloorIndex]].name;
-        const cx=canvas.width/2,cy=canvas.height/2;
+        const cx=VW/2,cy=VH/2;
         transitionBtn={text:'Próximo Andar',x:cx-120,y:cy+50,w:240,h:48};
         gameState='floor_transition';
       }
@@ -2084,7 +2121,7 @@
           else if(f.type==='scale')enemySpeed*=1.08;
         }
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height/2-player.size/2;
+        player.x=VW/2-player.size/2;player.y=VH/2-player.size/2;
         player.state='parado';player.frame=0;player.attackCooldown=0;player.fireCooldown=0;player.slashTimer=0;player.invincible=45;
         transitionBtn=null;setupFloorSpawn();
         if(gameState!=='tempestas_dialog'&&gameState!=='ignis_dialog'){gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
@@ -2103,7 +2140,7 @@
 
       function restartFloor(){
         kills=0;isPaused=false;player.hp=player.maxHp;
-        player.x=canvas.width/2-player.size/2;player.y=canvas.height/2-player.size/2;
+        player.x=VW/2-player.size/2;player.y=VH/2-player.size/2;
         player.state='parado';player.frame=0;player.attackCooldown=0;player.fireCooldown=0;player.slashTimer=0;player.invincible=0;
         enemies=[];fireballs=[];enemyShots=[];particles=[];deathButtons=[];heat=0;
         damageBuff=0;lucianHealedOnce=false;reflectWindow=0;
@@ -2117,7 +2154,7 @@
       }
 
       function createDeathButtons(){
-        const cx=canvas.width/2,cy=canvas.height/2;
+        const cx=VW/2,cy=VH/2;
         deathButtons=[
           {text:'Reiniciar Andar',x:cx-130,y:cy+50,w:260,h:48,action:()=>restartFloor()},
           {text:'Reiniciar do Início',x:cx-130,y:cy+115,w:260,h:48,action:()=>resetGame()}
@@ -2163,15 +2200,15 @@
             gameState='typhon_dialog';
             skipBtn.style.display='none';
             // posiciona o boss só pra desenhar na cutscene
-            const maxH=Math.min(canvas.height*0.48,320);
+            const maxH=Math.min(VH*0.48,320);
             const img=typhonSp;
-            const dw=img?img.width*(maxH/img.height):Math.min(canvas.width*0.5,280);
+            const dw=img?img.width*(maxH/img.height):Math.min(VW*0.5,280);
 
-            boss={x:(canvas.width-dw)/2,y:18,w:dw,h:maxH,hp:6100,maxHp:6100,anim:0,kind:'dragon'};
+            boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:6100,maxHp:6100,anim:0,kind:'dragon'};
 
             setupPartyAllies();
-            player.x=canvas.width/2-player.size/2;
-            player.y=canvas.height*0.58;
+            player.x=VW/2-player.size/2;
+            player.y=VH*0.58;
           }
           return;
         }
@@ -2245,7 +2282,7 @@
      canvas.addEventListener('mousedown',e=>{
         e.preventDefault();
         unlockAudio();
-        const rect=canvas.getBoundingClientRect();const mx=(e.clientX-rect.left)*(canvas.width/rect.width),my=(e.clientY-rect.top)*(canvas.height/rect.height);
+        const rect=canvas.getBoundingClientRect();const mx=(e.clientX-rect.left)*(VW/rect.width),my=(e.clientY-rect.top)*(VH/rect.height);
         if(gameState==='menu'){menuButtons.forEach(b=>{if(!b.disabled&&hitButton(mx,my,b))b.action()});return}
         if(gameState==='playing'&&isPaused){pauseButtons.forEach(b=>{if(hitButton(mx,my,b))b.action()});return}
         if(gameState==='dead'){deathButtons.forEach(b=>{if(hitButton(mx,my,b))b.action()});return}
@@ -2274,7 +2311,7 @@
       document.getElementById('pauseBtn').addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(gameState==='playing')togglePause()},{passive:false});
       canvas.addEventListener('touchstart',e=>{
         e.preventDefault();
-        const t=e.changedTouches[0];const rect=canvas.getBoundingClientRect();const mx=(t.clientX-rect.left)*(canvas.width/rect.width),my=(t.clientY-rect.top)*(canvas.height/rect.height);
+        const t=e.changedTouches[0];const rect=canvas.getBoundingClientRect();const mx=(t.clientX-rect.left)*(VW/rect.width),my=(t.clientY-rect.top)*(VH/rect.height);
         if(gameState==='menu'){menuButtons.forEach(b=>{if(!b.disabled&&hitButton(mx,my,b))b.action()});return}
         if(gameState==='playing'&&isPaused){pauseButtons.forEach(b=>{if(hitButton(mx,my,b))b.action()});return}
         if(gameState==='dead'){deathButtons.forEach(b=>{if(hitButton(mx,my,b))b.action()});return}
@@ -2328,7 +2365,7 @@
         else boss.phase=3;
 
         boss.x+=boss.vx;
-        if(boss.x<30||boss.x+boss.w>canvas.width-30)boss.vx*=-1;
+        if(boss.x<30||boss.x+boss.w>VW-30)boss.vx*=-1;
 
         const dist=Math.hypot(player.x+player.size/2-(boss.x+boss.w/2),player.y+player.size/2-(boss.y+boss.h*0.5));
         if(dist<160)heat=Math.min(heatMax,heat+0.12);
@@ -2419,14 +2456,14 @@
             ringFire={x:boss.x+boss.w/2,y:boss.y+boss.h*0.6,r:30,maxR:200,expanding:true,life:150,dmg:13};
           }
           if(Math.random()<0.008&&lavaZones.length<3){
-            lavaZones.push({x:60+Math.random()*(canvas.width-120),y:130+Math.random()*(canvas.height*0.45),r:36+Math.random()*22,life:180,pulse:0});
+            lavaZones.push({x:60+Math.random()*(VW-120),y:130+Math.random()*(VH*0.45),r:36+Math.random()*22,life:180,pulse:0});
           }
         }
         else if(boss.phase===3){
           const tx=player.x+player.size/2,ty=player.y+player.size/2;
           const ang=Math.atan2(ty-(boss.y+boss.h*0.5),tx-(boss.x+boss.w/2));
           boss.x+=Math.cos(ang)*1.4;
-          boss.y=Math.min(boss.y+0.25,canvas.height*0.22);
+          boss.y=Math.min(boss.y+0.25,VH*0.22);
 
           if(boss.dashCd<=0&&Math.random()<0.015){
             boss.dashCd=110;
@@ -2534,7 +2571,7 @@
           if(boss.shootCd<=0){
             boss.shootCd=65+Math.random()*30;
             if(Math.random()<0.5){
-              const tx=40+Math.random()*(canvas.width-80);
+              const tx=40+Math.random()*(VW-80);
               bossProjectiles.push({type:'bolt',x:tx,y:boss.y+boss.h,vx:0,vy:4.4,size:10,life:160,dmg:11});
             }else{
               const bx=boss.x+boss.w/2,by=boss.y+boss.h*0.7;
@@ -2545,7 +2582,7 @@
           if(Math.random()<0.004&&groundMarks.length<3){
             const nearX=player.x+player.size/2+(Math.random()-0.5)*140;
             const nearY=player.y+player.size/2+(Math.random()-0.5)*100;
-            const mx=Math.max(50,Math.min(canvas.width-50,nearX));
+            const mx=Math.max(50,Math.min(VW-50,nearX));
             const my=Math.max(90,Math.min(barrierY-50,nearY));
             groundMarks.push({x:mx,y:my,r:32,life:480,dmg:16,flash:30,crack:Math.random()*Math.PI*2});
           }
@@ -2599,7 +2636,7 @@
             }
           }else if(p.type==='bounce'||p.type==='wave'||p.type==='ember'||p.type==='meteor'||p.type==='orb'||p.type==='bolt'){
             p.x+=p.vx;p.y+=p.vy;p.life--;
-            if(p.type==='bounce'&&p.bounces>0&&(p.y>canvas.height-80||p.y<20)){p.vy*=-0.85;p.bounces--}
+            if(p.type==='bounce'&&p.bounces>0&&(p.y>VH-80||p.y<20)){p.vy*=-0.85;p.bounces--}
 
            // 1) acerta o player primeiro
             if(player.invincible<=0&&Math.hypot(p.x-(player.x+player.size/2),p.y-(player.y+player.size/2))<player.size/2+p.size+6){
@@ -2687,7 +2724,7 @@
       }
 
       function drawRescueScene(){
-        const w=canvas.width,h=canvas.height,theme=getTheme();
+        const w=VW,h=VH,theme=getTheme();
         if(rescueStep>=4){
           drawEchoDialogBg();
           if(rescueStep===4)drawDialogBox('Valeria','Heros! Heros! Aguenta, por favor! Lucian, cura ele rápido!','valeria');
@@ -2722,6 +2759,7 @@
         syncMobileControls();
 
         if(particles.length>MAX_PARTICLES)particles.splice(0,particles.length-MAX_PARTICLES);
+        if(healParticles.length>120)healParticles.splice(0,healParticles.length-120); // limite das partículas de cura
 
         if(gameState==='title'){titleTimer++;if(titleTimer>90){titleAlpha-=0.012;if(titleAlpha<=0){titleAlpha=0;hasSave=checkSaveExists();gameState='menu';setupMenuButtons()}}return}
 
@@ -2748,7 +2786,7 @@
             for(let i=typhonRoarParticles.length-1;i>=0;i--){
               const p=typhonRoarParticles[i];
               p.x+=p.vx;p.y+=p.vy;p.vy+=0.15;p.life--;p.alpha*=0.97;
-              if(p.life<=0||p.y>canvas.height)typhonRoarParticles.splice(i,1);
+              if(p.life<=0||p.y>VH)typhonRoarParticles.splice(i,1);
             }
 
             // depois do rugido (~3s de áudio + folga) começa a luta
@@ -2795,10 +2833,11 @@
         const key=getAnimKey(),conf=animConfig[key];
         if(conf&&player.state!=='parado'){player.frameTimer++;if(player.frameTimer>=conf.speed){player.frameTimer=0;player.frame++;if(player.frame>=conf.frames){player.frame=0;if(player.state==='ataque')player.state=moving?'andar':'parado'}}}
         else if(player.state==='parado')player.frame=0;
-        player.x=Math.max(0,Math.min(canvas.width-player.size,player.x));
-        const maxY=getTheme().allies?Math.min(barrierY-player.size-4,canvas.height-player.size-100):canvas.height-player.size;
+        player.x=Math.max(0,Math.min(VW-player.size,player.x));
+        const maxY=getTheme().allies?Math.min(barrierY-player.size-4,VH-player.size-100):VH-player.size;
         player.y=Math.max(0,Math.min(maxY,player.y));
-        if(mouse.left)swordAttack();else if(mouse.right)createFireball();
+        // mouse ou teclado (J = espada, K = bola de fogo)
+        if(mouse.left||keys['KeyJ'])swordAttack();else if(mouse.right||keys['KeyK'])createFireball();
         if(player.attackCooldown>0)player.attackCooldown--;if(player.fireCooldown>0)player.fireCooldown--;
         if(player.slashTimer>0)player.slashTimer--;if(player.invincible>0)player.invincible--;
 
@@ -2819,7 +2858,7 @@
         for(let i=enemyShots.length-1;i>=0;i--){
           const s=enemyShots[i];s.x+=s.vx;s.y+=s.vy;s.life--;
           if(player.invincible<=0&&Math.hypot(s.x-(player.x+player.size/2),s.y-(player.y+player.size/2))<player.size/2+s.size){player.hp-=15;player.invincible=40;s.life=0;if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}}
-          if(s.life<=0||s.x<-50||s.x>canvas.width+50||s.y<-50||s.y>canvas.height+50)enemyShots.splice(i,1);
+          if(s.life<=0||s.x<-50||s.x>VW+50||s.y<-50||s.y>VH+50)enemyShots.splice(i,1);
         }
         for(let i=fireballs.length-1;i>=0;i--){
           const f=fireballs[i];f.x+=f.vx;f.y+=f.vy;f.life--;
@@ -2837,10 +2876,32 @@
             }
             f.life=0;
           }
-          if(f.life<=0||f.x<-80||f.x>canvas.width+80||f.y<-80||f.y>canvas.height+80)fireballs.splice(i,1);
+          if(f.life<=0||f.x<-80||f.x>VW+80||f.y<-80||f.y>VH+80)fireballs.splice(i,1);
         }
         for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vx*=0.95;p.vy*=0.95;p.life--;p.size*=0.96;if(p.life<=0||p.size<0.5)particles.splice(i,1)}
         if(saveMsgTimer>0)saveMsgTimer--;
+      }
+
+      // Brilho pré-renderizado: desenha o gradiente UMA vez e só reaproveita (muito mais leve)
+      const glowCache={};
+
+      function drawGlow(name,stops,x,y,r){
+        let g=glowCache[name];
+
+        if(!g){
+          g=document.createElement('canvas');
+          g.width=64;
+          g.height=64;
+
+          const c=g.getContext('2d');
+          const grad=c.createRadialGradient(32,32,0,32,32,32);
+          stops.forEach(s=>grad.addColorStop(s[0],s[1]));
+          c.fillStyle=grad;
+          c.fillRect(0,0,64,64);
+          glowCache[name]=g;
+        }
+
+        ctx.drawImage(g,x-r,y-r,r*2,r*2);
       }
 
       function drawBossProjectiles(){
@@ -2854,9 +2915,7 @@
             const fx=t.x+Math.cos(t.angle)*s,fy=t.y+Math.sin(t.angle)*s;
             const alpha=Math.min(1,t.life/60)*(1-s/t.maxLen*0.5);
             ctx.globalAlpha=alpha;
-            const g=ctx.createRadialGradient(fx,fy,1,fx,fy,t.width*0.6);
-            g.addColorStop(0,'rgba(255,200,50,0.9)');g.addColorStop(0.5,'rgba(255,80,0,0.5)');g.addColorStop(1,'rgba(180,20,0,0)');
-            ctx.fillStyle=g;ctx.beginPath();ctx.arc(fx,fy,t.width*0.55,0,Math.PI*2);ctx.fill();
+            drawGlow('trail',[[0,'rgba(255,200,50,0.9)'],[0.5,'rgba(255,80,0,0.5)'],[1,'rgba(180,20,0,0)']],fx,fy,t.width*0.6);
           }
           ctx.globalAlpha=1;
         });
@@ -2895,9 +2954,7 @@
               ctx.fillText('REBATA!',p.x,p.y-p.size-12);
             }
           }else if(p.type==='bounce'||p.type==='wave'||p.type==='ember'||p.type==='meteor'){
-            const g=ctx.createRadialGradient(p.x,p.y,1,p.x,p.y,p.size*1.5);
-            g.addColorStop(0,'#fff0c0');g.addColorStop(0.35,'#ff8800');g.addColorStop(1,'rgba(180,20,0,0)');
-            ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.size*1.5,0,Math.PI*2);ctx.fill();
+            drawGlow('ember',[[0,'#fff0c0'],[0.35,'#ff8800'],[1,'rgba(180,20,0,0)']],p.x,p.y,p.size*1.5);
           }else if(p.type==='orb'){
             const g=ctx.createRadialGradient(p.x,p.y,1,p.x,p.y,p.size*1.6);
             g.addColorStop(0,'#e8d0ff');g.addColorStop(0.4,'#a040ff');g.addColorStop(1,'rgba(80,0,160,0)');
@@ -2923,7 +2980,7 @@
       }
 
       function drawMenu(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='#0a0806';ctx.fillRect(0,0,w,h);
         ctx.strokeStyle='#c9a227';ctx.lineWidth=3;ctx.strokeRect(20,20,w-40,h-40);
         ctx.strokeStyle='rgba(201,162,39,0.3)';ctx.lineWidth=1;ctx.strokeRect(28,28,w-56,h-56);
@@ -2941,7 +2998,7 @@
       }
 
       function drawPauseOverlay(){
-        const w=canvas.width,h=canvas.height;
+        const w=VW,h=VH;
         ctx.fillStyle='rgba(0,0,0,0.7)';ctx.fillRect(0,0,w,h);
         ctx.fillStyle='#e8d5a3';ctx.font='bold 36px Georgia,serif';ctx.textAlign='center';ctx.fillText('PAUSADO',w/2,h/2-90);
         pauseButtons.forEach(btn=>{
@@ -2954,7 +3011,7 @@
       }
 
       function draw(){
-          const w=canvas.width,h=canvas.height;
+          const w=VW,h=VH;
           if(gameState==='title'){
             ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
             ctx.globalAlpha=titleAlpha;
@@ -3339,18 +3396,45 @@
           }
         }
 
-      function gameLoop(){
-        // agenda o próximo frame ANTES da lógica: se update/draw lançar erro,
-        // o loop continua vivo e o jogo não congela
+      // Tempo fixo: a lógica roda a 60 passos por segundo mesmo em telas de 120/144 Hz
+      const STEP=1000/60;
+      let lastTime=0,accumulator=0;
+
+      function gameLoop(now){
+        // agenda o próximo frame ANTES da lógica: se houver erro, o loop continua vivo
         requestAnimationFrame(gameLoop);
 
         try{
-          update();
+          const t=now||performance.now();
+          let delta=lastTime?t-lastTime:STEP;
+          lastTime=t;
+
+          // aba em segundo plano: evita um "salto" gigante ao voltar
+          if(delta>250)delta=250;
+          accumulator+=delta;
+
+          // roda quantos passos de lógica couberem (máx. 5 para não travar aparelho lento)
+          let steps=0;
+          while(accumulator>=STEP-0.5&&steps<5){
+            update();
+            accumulator-=STEP;
+            steps++;
+          }
+          if(steps===5)accumulator=0; // aparelho lento: descarta o atraso acumulado
+
           draw();
         }catch(err){
           console.error('Erro no loop do jogo:',err);
         }
       }
+      // tela de carregamento enquanto imagens e sons são preparados
+      ctx.fillStyle='#000';
+      ctx.fillRect(0,0,VW,VH);
+      ctx.fillStyle='#e8d5a3';
+      ctx.font='18px Georgia,serif';
+      ctx.textAlign='center';
+      ctx.fillText('Carregando...',VW/2,VH/2);
+
       carregarImagens().then(()=>{
         hasSave=checkSaveExists();
         gameState='title';titleAlpha=1;titleTimer=0;dialogIndex=0;
