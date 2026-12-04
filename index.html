@@ -22,9 +22,10 @@
 
   #fireBtn{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));right:calc(16px + env(safe-area-inset-right,0px));width:64px;height:64px;background:rgba(255,80,0,0.32);border:2px solid rgba(255,150,50,0.55);border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#ffcc88;font-size:12px;font-weight:bold}
 
-  #pauseBtn{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:40px;height:40px;background:rgba(0,0,0,0.45);border:2px solid rgba(255,255,255,0.35);border-radius:10px;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:white;font-size:15px;z-index:20}
+  /* pause mais visível: 46px, fundo mais escuro e borda quase branca */
+  #pauseBtn{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:46px;height:46px;background:rgba(0,0,0,0.65);border:2px solid rgba(255,255,255,0.85);border-radius:10px;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:white;font-size:18px;z-index:20}
 
-  #skipBtn{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(58px + env(safe-area-inset-right,0px));padding:8px 12px;background:rgba(180,40,40,0.75);border:2px solid #ff6666;border-radius:8px;color:#fff;font-size:13px;font-weight:bold;pointer-events:auto;z-index:25;display:none}
+  #skipBtn{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(66px + env(safe-area-inset-right,0px));padding:8px 12px;background:rgba(180,40,40,0.75);border:2px solid #ff6666;border-radius:8px;color:#fff;font-size:13px;font-weight:bold;pointer-events:auto;z-index:25;display:none}
 
 </style>
 </head>
@@ -38,7 +39,30 @@
     <button id="skipBtn">Pular Andar</button>
   <script>
       const canvas=document.getElementById('gameCanvas');
-      const ctx=canvas.getContext('2d');
+      let ctx=canvas.getContext('2d'); // let: o cache de fundos troca o contexto por um instante
+
+      // compatibilidade: iOS/navegadores antigos não têm ctx.roundRect (evita travar o desenho)
+      if(!CanvasRenderingContext2D.prototype.roundRect){
+        CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+          r=Math.min(r,w/2,h/2);
+          this.moveTo(x+r,y);
+          this.arcTo(x+w,y,x+w,y+h,r);
+          this.arcTo(x+w,y+h,x,y+h,r);
+          this.arcTo(x,y+h,x,y,r);
+          this.arcTo(x,y,x+w,y,r);
+          this.closePath();
+        };
+      }
+
+      // Gerador pseudo-aleatório com semente: o padrão é igual a cada frame (fundos não piscam)
+      let rngSeed=1;
+
+      function seedRng(s){rngSeed=s}
+
+      function rnd(){
+        rngSeed=(rngSeed*16807)%2147483647;
+        return (rngSeed-1)/2147483646;
+      }
 
       const isMobile=('ontouchstart' in window)||(navigator.maxTouchPoints>0);
 
@@ -61,6 +85,10 @@
       if(isMobile)document.getElementById('mobileControls').style.display='block';
 
       const MAX_PARTICLES=isMobile?40:120;
+
+      // Monstros necessários para passar cada andar normal (andares 1 a 7)
+      const KILLS_PC=[15,25,35,45,55,65,75];
+      const KILLS_MOBILE=[10,14,18,22,28,32,38];
 
       const SPRITE_PATH='cavaleiro_sprites/';
       const sprites={},portraits={},friendSprites={};
@@ -86,6 +114,13 @@
 
       async function carregarImagens(){
         const lista=['andar_baixo_spritesheet','andar_cima_spritesheet','andar_esquerda_spritesheet','andar_direita_spritesheet','parado_baixo_spritesheet','parado_cima_spritesheet','parado_esquerda_spritesheet','parado_direita_spritesheet','ataque_horizontal_baixo_spritesheet','ataque_horizontal_cima_spritesheet','ataque_horizontal_esquerda_spritesheet','ataque_horizontal_direita_spritesheet'];
+        // pré-carga em paralelo: as leituras abaixo passam a sair do cache do navegador
+        [
+          ...lista.map(n=>SPRITE_PATH+n+'.png'),
+          ...['heros','mago-anciao','liora','valeria','lucian','valeriasp','liorasp','luciansp','tempestassp','tempestas','ignissp','ignis','typhon'].map(n=>SPRITE_PATH+n+'.png'),
+          ...['m1','m2','m3','m4','raptor_linha_01','raptor_linha_02','raptor_linha_03','raptor_linha_04','elfo_mago_masculino_walk','elfa_maga_feminina_walk'].map(n=>MONSTER_PATH+n+'.png')
+        ].forEach(u=>{new Image().src=u});
+
         for(const n of lista)sprites[n]=await loadImage(SPRITE_PATH+n+'.png');
         portraits.heros=await loadImage(SPRITE_PATH+'heros.png');
         portraits['mago-anciao']=await loadImage(SPRITE_PATH+'mago-anciao.png');
@@ -268,7 +303,7 @@
 
         list.forEach(a=>{
           try{
-            a.muted=false;
+            a.muted=true; // toca mudo só para destravar o áudio (sem barulho no 1º toque)
             a.playsInline=true;
             a.setAttribute('playsinline','');
             a.setAttribute('webkit-playsinline','');
@@ -279,7 +314,7 @@
 
         // para tudo que “acordou” e toca a BGM certa
         list.forEach(a=>{
-          try{if(a!==bgm){a.pause();a.currentTime=0}}catch(e){}
+          try{if(a!==bgm){a.pause();a.currentTime=0}a.muted=false}catch(e){} // devolve o som ao normal
         });
         currentBgmKey='';
         try{updateBgm()}catch(e){}
@@ -453,9 +488,20 @@
       const joyZone=document.getElementById('joystickZone');
       const skipBtn=document.getElementById('skipBtn');
 
+      // Solta o joystick à força (usado quando os controles somem, ex.: pausa ou morte)
+      function resetJoy(){
+        joyActive=false;
+        joyTouchId=null;
+        joyDX=0;
+        joyDY=0;
+        joyKnob.style.top='27px';
+        joyKnob.style.left='27px';
+      }
+
       function syncMobileControls(){
         if(!isMobile)return;
         const show=gameState==='playing'&&!isPaused;
+        if(!show&&joyActive)resetJoy(); // evita o personagem andar sozinho após pausa/morte
         const joy=document.getElementById('joystickZone');
         const fire=document.getElementById('fireBtn');
         const pause=document.getElementById('pauseBtn');
@@ -499,8 +545,13 @@
           lucianBalloon=null;lioraBalloon=null;valeriaBalloon=null;openingDone=false;openingWait=0;heat=0;
           damageBuff=0;damageBuffTimer=0;lucianHealedOnce=false;reflectWindow=0;
           ignisDown=false;ignisDownDamage=0;ignisOnFire=false;ignisFireTimer=0;lioraBuffGiven=false;
-          partyAllies=[];flameParticles=[];isPaused=false;// skipBtn.style.display='block' // botão pular andar desligado;
-          setupFloorSpawn();gameState='playing';return true;
+          partyAllies=[];flameParticles=[];isPaused=false;skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
+          setupFloorSpawn();
+
+          // setupFloorSpawn pode abrir o diálogo do chefe (Tempestas/Ignis).
+          // Só entra em 'playing' se o estado ainda for o do menu, senão o andar travava.
+          if(gameState==='menu')gameState='playing';
+          return true;
         }catch(e){return false}
       }
 
@@ -624,13 +675,14 @@
       }
 
       function drawFlameDialogBg(){
+        seedRng(11); // mesma sequência a cada frame: não pisca
         const w=canvas.width,h=canvas.height;
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#1a0500');g.addColorStop(0.5,'#2a0a00');g.addColorStop(1,'#120400');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
         for(let i=0;i<20;i++){
-          ctx.fillStyle=`rgba(255,${60+Math.random()*80},0,${0.08+Math.random()*0.12})`;
-          ctx.beginPath();ctx.arc(Math.random()*w,h*0.7+Math.random()*h*0.3,4+Math.random()*12,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle=`rgba(255,${60+rnd()*80},0,${0.08+rnd()*0.12})`;
+          ctx.beginPath();ctx.arc(rnd()*w,h*0.7+rnd()*h*0.3,4+rnd()*12,0,Math.PI*2);ctx.fill();
         }
         ctx.fillStyle='rgba(0,0,0,0.35)';ctx.fillRect(0,h*0.55,w,h*0.45);
       }
@@ -663,14 +715,15 @@
       }
 
       function drawFlameFloor(){
+        seedRng(7); // mesma sequência a cada frame: não pisca
         const w=canvas.width,h=canvas.height;
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#1a0500');g.addColorStop(0.5,'#2a0c00');g.addColorStop(1,'#3a1200');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
         ctx.fillStyle='#120600';ctx.fillRect(0,h*0.7,w,h*0.3);
         ctx.strokeStyle='rgba(255,80,0,0.35)';ctx.lineWidth=2;
-        for(let i=0;i<10;i++){ctx.beginPath();const x=Math.random()*w,y=h*0.65+Math.random()*h*0.3;ctx.moveTo(x,y);ctx.lineTo(x+(Math.random()-0.5)*80,y+Math.random()*40);ctx.stroke()}
-        for(let i=0;i<25;i++){const bx=Math.random()*w,by=h*0.72+Math.random()*h*0.25;ctx.fillStyle=`rgba(255,${80+Math.random()*100},0,${0.2+Math.random()*0.4})`;ctx.beginPath();ctx.arc(bx,by,1+Math.random()*2.5,0,Math.PI*2);ctx.fill()}
+        for(let i=0;i<10;i++){ctx.beginPath();const x=rnd()*w,y=h*0.65+rnd()*h*0.3;ctx.moveTo(x,y);ctx.lineTo(x+(rnd()-0.5)*80,y+rnd()*40);ctx.stroke()}
+        for(let i=0;i<25;i++){const bx=rnd()*w,by=h*0.72+rnd()*h*0.25;ctx.fillStyle=`rgba(255,${80+rnd()*100},0,${0.2+rnd()*0.4})`;ctx.beginPath();ctx.arc(bx,by,1+rnd()*2.5,0,Math.PI*2);ctx.fill()}
         for(let side=0;side<2;side++){
           const bx=side===0?30:w-50;
           for(let i=0;i<6;i++){
@@ -698,7 +751,36 @@
         });
       }
 
+      // Cache dos fundos: desenha UMA vez num canvas offscreen e só copia a cada frame
+      const bgCache={key:'',canvas:null};
+
       function drawFloorBackground(theme){
+        // o fundo de chamas tem brilho animado (Date.now), então não usa cache
+        if(theme.detail==='flames'){renderFloorBackground(theme);return}
+
+        const key=theme.name+'|'+canvas.width+'x'+canvas.height;
+
+        if(bgCache.key!==key){
+          const off=document.createElement('canvas');
+          off.width=canvas.width;
+          off.height=canvas.height;
+
+          const mainCtx=ctx;
+          ctx=off.getContext('2d'); // troca o contexto só durante este desenho
+          try{
+            renderFloorBackground(theme);
+          }finally{
+            ctx=mainCtx;
+          }
+
+          bgCache.canvas=off;
+          bgCache.key=key;
+        }
+
+        ctx.drawImage(bgCache.canvas,0,0);
+      }
+
+      function renderFloorBackground(theme){
         const w=canvas.width,h=canvas.height;
         if(theme.detail==='echo'){drawEchoFloor();return}
         if(theme.detail==='flames'){drawFlameFloor();return}
@@ -764,6 +846,26 @@
         return {w:dw,h:maxH};
       }
 
+      // Quebra o texto em linhas que cabem em maxWidth (usa a fonte atual do ctx)
+      function wrapText(text,maxWidth){
+        const words=text.split(' ');
+        const lines=[];
+        let line='';
+
+        for(let i=0;i<words.length;i++){
+          const test=line+words[i]+' ';
+          if(ctx.measureText(test).width>maxWidth&&line!==''){
+            lines.push(line);
+            line=words[i]+' ';
+          }else{
+            line=test;
+          }
+        }
+
+        lines.push(line);
+        return lines;
+      }
+
       function drawDialogBox(speaker,text,portraitKey){
         const w=canvas.width,h=canvas.height;
         if(portraitKey&&portraits[portraitKey]){
@@ -776,17 +878,20 @@
         ctx.fillStyle='rgba(0,0,0,0.88)';ctx.fillRect(boxX,boxY,boxW,boxH);
         ctx.strokeStyle='#c9a227';ctx.lineWidth=3;ctx.strokeRect(boxX,boxY,boxW,boxH);
         if(speaker){ctx.fillStyle='#ffd700';ctx.font='bold 16px Georgia,serif';ctx.textAlign='left';ctx.fillText(speaker,boxX+14,boxY+24)}
-        ctx.fillStyle='#fff';ctx.font='14px Georgia,serif';ctx.textAlign='left';
+        // texto: reduz a fonte (14 até 9) até caber inteiro na caixa, sem cortar
+        const maxWidth=boxW-28;
+        const startY=boxY+(speaker?48:30);
+        const limitY=boxY+boxH-16;
+        let fontSize=14,lines=[];
 
-        const maxWidth=boxW-28;const words=text.split(' ');
-
-        let line='',ly=boxY+(speaker?48:30);
-        for(let i=0;i<words.length;i++){
-          const test=line+words[i]+' ';
-          if(ctx.measureText(test).width>maxWidth&&line!==''){ctx.fillText(line,boxX+14,ly);line=words[i]+' ';ly+=18;if(ly>boxY+boxH-16)break}
-          else line=test;
+        for(;fontSize>=9;fontSize--){
+          ctx.font=fontSize+'px Georgia,serif';
+          lines=wrapText(text,maxWidth);
+          if(startY+(lines.length-1)*(fontSize+4)<=limitY)break;
         }
-        ctx.fillText(line,boxX+14,ly);
+
+        ctx.fillStyle='#fff';ctx.textAlign='left';
+        lines.forEach((l,i)=>ctx.fillText(l,boxX+14,startY+i*(fontSize+4)));
         ctx.fillStyle='rgba(255,255,255,0.4)';ctx.font='12px Arial';ctx.textAlign='right';
         ctx.fillText('▼',boxX+boxW-12,boxY+boxH-10);
       }
@@ -1133,7 +1238,7 @@
         tempestasDialogIndex=0;postTempestasIndex=0;ignisDialogIndex=0;postIgnisIndex=0;
         dragonMode='both';dragonStun=0;dragonGrab=0;floorCracks=[];
         transitionBtn=null;pendingSpecial=null;post96Step=0;rescueStep=0;
-        // skipBtn.style.display='block' // botão pular andar desligado;
+        skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupFloorSpawn();
       }
 
@@ -1163,9 +1268,15 @@
         else if(f.type==='mix97'){mixSpawnState={meleeLeft:15,shooterLeft:6};totalToSpawn=21;killsNeeded=21;maxConcurrent=7}
         else if(f.type==='late'||f.type==='garden'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=5}
         else if(f.type==='mirror'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=3}
-        else{totalToSpawn=killsNeeded;maxConcurrent=Math.min(6,killsNeeded)}
+        else{
+          // andares normais (1 a 7): quantidade e limite simultâneo vêm das tabelas PC/mobile
+          killsNeeded=(isMobile?KILLS_MOBILE:KILLS_PC)[floorIndex]||15;
+          totalToSpawn=killsNeeded;
+          maxConcurrent=Math.min(isMobile?5:8,killsNeeded); // simultâneos: PC 8, mobile 5
+        }
 
-        if(isMobile)maxConcurrent=Math.min(maxConcurrent,4);
+        // mobile limita a 4 só nos andares que não são os normais (1 a 7)
+        if(isMobile&&f.type!=='normal')maxConcurrent=Math.min(maxConcurrent,4);
 
         spawnQueue=totalToSpawn;spawnTimer=0;
         const initial=Math.min(maxConcurrent,spawnQueue);
@@ -1174,7 +1285,7 @@
 
       function startTempestasBattle(){
 
-        gameState='playing';// skipBtn.style.display='block' // botão pular andar desligado;
+        gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.45;player.invincible=0;
@@ -1190,7 +1301,7 @@
 
       function startIgnisBattle(){
 
-        gameState='playing';// skipBtn.style.display='block' // botão pular andar desligado;
+        gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.55;player.invincible=0;
@@ -1215,7 +1326,7 @@
       }
 
       function startDragonBattle(){
-        gameState='playing';// skipBtn.style.display='block' // botão pular andar desligado;
+        gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=canvas.width/2-player.size/2;player.y=canvas.height*0.62;player.invincible=40;
@@ -1229,6 +1340,13 @@
           shootCd:120,windCd:200,reflectCd:450,crackCd:180,grabCd:250
         };
         dragonPhase=1;dragonPhaseThreshold=4067;dragonMode='both';dragonModeTimer=480;
+
+        // limpa restos de tentativas anteriores (fase 2 e 3)
+        friendsDown=false;
+        phase2Shot=null;
+        phase2ShotCd=0;
+        partyHP=partyMaxHP;
+        reflectWindow=0;
         dragonWind=0;dragonWindTimer=0;dragonStun=0;dragonGrab=0;dragonGrabMash=0;floorCracks=[];
         bossProjectiles=[];groundMarks=[];allyShootTimer=600;
         lucianBalloon=null;
@@ -1264,7 +1382,7 @@
         dragonPhase=2;
         phase2Shot=null;
         phase2ShotCd=40; // pequeno delay antes do primeiro tiro
-        // skipBtn.style.display='block' // botão pular andar desligado;
+        skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         lioraBalloon=null;
       }
 
@@ -1274,6 +1392,7 @@
         dragonPhase=2;
         phase2Shot=null;
         dragonWind=0;dragonWindTimer=0;dragonGrab=0;reflectWindow=0;
+        dragonMode='both'; // nas fases 2 e 3 não existe mais "só espada / só magia"
         bossProjectiles=[];floorCracks=[];
         mouse.left=false;mouse.right=false;
         startBossFallScreen('A batalha final ainda não acabou','after_phase1_fall');
@@ -1321,7 +1440,7 @@
         lioraBalloon={text:'Cuidado, Heros! Ele ficou mais resistente!',timer:320};
         valeriaBalloon={text:'A barreira está de pé! Vamos!',timer:160};
         lucianBalloon=null;
-        // skipBtn.style.display='block' // botão pular andar desligado;
+        skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
       }
 
       function drawThroneBg(){
@@ -1394,6 +1513,8 @@
      function updateDragon(){
         if(!boss||boss.kind!=='dragon'||boss.hp<=0)return;
         boss.anim++;
+        // a janela de rebate agora expira (antes nunca diminuía no Typhon)
+        if(reflectWindow>0)reflectWindow--;
         if(dragonStun>0){dragonStun--;return}
 
         // ===== FASE 2: proteger amigos =====
@@ -1660,7 +1781,7 @@
         else if(f.type==='late'){size=34;hp=(f.hp||13)+sc;spd=0.58;dmg=7+sc+extraDmg}
         else if(f.type==='garden'){size=36;hp=(f.hp||22)+sc;spd=0.5;dmg=7+sc+extraDmg}
         else if(f.type==='mirror'){size=48;hp=(f.hp||25)+sc;spd=0.52;dmg=8+sc+extraDmg;canShoot=Math.random()>0.5}
-        else{hp=1+sc;dmg=1+sc+extraDmg;spd=enemySpeed+sc*0.03}
+        else{hp=1+sc;dmg=1+sc+extraDmg;spd=(enemySpeed+sc*0.03)*(isMobile?1.15:1.10)} // andares normais: +10% PC / +15% mobile
 
         let spriteId=null;
         // andares 1–8 → m1 m2 m3
@@ -1765,6 +1886,8 @@
             const hitR=boss.kind==='dragon'?swordHit+90:swordHit+50;
             const dx=bx-ax,dy=by-ay;
             if(Math.sqrt(dx*dx+dy*dy)<hitR){
+              // guarda o tipo agora: onBossDefeated() zera "boss" e causava erro mais abaixo
+              const bossKind=boss.kind;
               let dmg=boss.kind==='ignis'?swordDmg+1+extra:boss.kind==='dragon'?swordDmg+2+extra:swordDmg+extra;
               if(boss.kind==='ignis'&&ignisDown){
                 ignisDownDamage+=dmg;boss.hp-=dmg;
@@ -1772,12 +1895,11 @@
               }else if(boss.kind==='dragon'){
                 if(dragonStun>0)dmg+=4;
                 boss.hp-=dmg;
-                if(boss.hp<=dragonPhaseThreshold&&dragonPhase===1)onDragonPhaseEnd();
-                else if(boss.hp<=0){boss.hp=0;onBossDefeated()}
+                checkBossHp(); // cuida das 3 fases do Typhon e da morte
               }else{
                 boss.hp-=dmg;
               }
-              for(let i=0;i<5;i++)particles.push({x:bx,y:by,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,size:3,life:15,color:boss.kind==='dragon'?'#ff4060':boss.kind==='ignis'?'#ff4400':'#c080ff'});
+              for(let i=0;i<5;i++)particles.push({x:bx,y:by,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,size:3,life:15,color:bossKind==='dragon'?'#ff4060':bossKind==='ignis'?'#ff4400':'#c080ff'});
               if(boss&&boss.hp<=0){boss.hp=0;onBossDefeated()}
             }
           }
@@ -1820,6 +1942,22 @@
           // Tempestas
           startBossFallScreen('Tempestas caiu','after_tempestas_fall');
         }
+      }
+
+      // Verifica a vida do chefe após qualquer dano (espada, fogo, rebate, aliados).
+      // Typhon: avança de fase ao cruzar o limite e só morre de verdade na fase 3.
+      function checkBossHp(){
+        if(!boss)return;
+
+        if(boss.kind==='dragon'){
+          if(dragonPhase===1&&boss.hp<=dragonPhaseThreshold)onDragonPhaseEnd();
+          else if(dragonPhase===2&&boss.hp<=dragonPhaseThreshold2)onDragonPhase2End();
+          else if(dragonPhase===3&&boss.hp<=0){boss.hp=0;onBossDefeated()}
+          return;
+        }
+
+        // Tempestas e Ignis
+        if(boss.hp<=0){boss.hp=0;onBossDefeated()}
       }
 
       function checkFloorClear(){
@@ -1941,15 +2079,15 @@
         if(floorOrder[floorIndex]>=15){const extra=floorOrder[floorIndex]-14;swordDmg=2+extra;fireDmg=3+extra;tripleFire=true}
         if(floorOrder[floorIndex]>=16)scaleAfter80=floorOrder[floorIndex]-15;else scaleAfter80=0;
         if(f.type==='normal'||f.type==='scale'){
-          if(floorIndex<3){killsNeeded=Math.floor(killsNeeded*1.8);enemySpeed*=1.25}
-          else if(floorIndex===3){killsNeeded=Math.floor(killsNeeded*1.4);enemySpeed*=1.15}
+          if(floorIndex<3){enemySpeed*=1.25}
+          else if(floorIndex===3){enemySpeed*=1.15}
           else if(f.type==='scale')enemySpeed*=1.08;
         }
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=canvas.width/2-player.size/2;player.y=canvas.height/2-player.size/2;
         player.state='parado';player.frame=0;player.attackCooldown=0;player.fireCooldown=0;player.slashTimer=0;player.invincible=45;
         transitionBtn=null;setupFloorSpawn();
-        if(gameState!=='tempestas_dialog'&&gameState!=='ignis_dialog'){gameState='playing';// skipBtn.style.display='block' // botão pular andar desligado
+        if(gameState!=='tempestas_dialog'&&gameState!=='ignis_dialog'){gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
         }
         syncBgmOnFloorAdvance();
       }
@@ -2126,11 +2264,12 @@
       joyZone.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(joyActive||isPaused||gameState!=='playing')return;const t=e.changedTouches[0];joyActive=true;joyTouchId=t.identifier;handleJoy(t)},{passive:false});
       joyZone.addEventListener('touchmove',e=>{e.preventDefault();e.stopPropagation();if(!joyActive)return;for(let t of e.changedTouches)if(t.identifier===joyTouchId){handleJoy(t);break}},{passive:false});
 
-      function endJoy(e){for(let t of e.changedTouches)if(t.identifier===joyTouchId){joyActive=false;joyTouchId=null;joyDX=0;joyDY=0;joyKnob.style.top='30px';joyKnob.style.left='30px';break}}
+      // reposiciona o botão no centro real (CSS usa 27px) ao soltar o dedo
+      function endJoy(e){for(let t of e.changedTouches)if(t.identifier===joyTouchId){joyActive=false;joyTouchId=null;joyDX=0;joyDY=0;joyKnob.style.top='27px';joyKnob.style.left='27px';break}}
       joyZone.addEventListener('touchend',e=>{e.preventDefault();e.stopPropagation();endJoy(e)},{passive:false});
       joyZone.addEventListener('touchcancel',e=>{e.preventDefault();endJoy(e)},{passive:false});
 
-      function handleJoy(touch){const rect=joyZone.getBoundingClientRect();const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;let dx=touch.clientX-cx,dy=touch.clientY-cy;const dist=Math.sqrt(dx*dx+dy*dy),maxD=38;if(dist>maxD){dx=dx/dist*maxD;dy=dy/dist*maxD}joyKnob.style.left=(30+dx)+'px';joyKnob.style.top=(30+dy)+'px';joyDX=dx/maxD;joyDY=dy/maxD}
+      function handleJoy(touch){const rect=joyZone.getBoundingClientRect();const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;let dx=touch.clientX-cx,dy=touch.clientY-cy;const dist=Math.sqrt(dx*dx+dy*dy),maxD=38;if(dist>maxD){dx=dx/dist*maxD;dy=dy/dist*maxD}joyKnob.style.left=(27+dx)+'px';joyKnob.style.top=(27+dy)+'px';joyDX=dx/maxD;joyDY=dy/maxD}
       document.getElementById('fireBtn').addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(gameState==='playing'&&!isPaused)createFireball()},{passive:false});
       document.getElementById('pauseBtn').addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(gameState==='playing')togglePause()},{passive:false});
       canvas.addEventListener('touchstart',e=>{
@@ -2451,8 +2590,7 @@
                     else{boss.hp-=30}
                     p.life=0;
                     for(let k=0;k<25;k++)particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,size:4,life:28,color:'#ffee88'});
-                    if(boss.hp<=0){boss.hp=0;onBossDefeated()}
-                    else if(boss.kind==='dragon'&&boss.hp<=dragonPhaseThreshold&&dragonPhase===1)onDragonPhaseEnd();
+                    checkBossHp(); // transição de fase / morte do chefe
                   }
 
             if(!p.reflected&&player.invincible<=0&&Math.hypot(p.x-(player.x+player.size/2),p.y-(player.y+player.size/2))<player.size/2+p.size){
@@ -2489,8 +2627,7 @@
               if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:180}}}
               boss.hp-=dmg;p.life=0;
               for(let k=0;k<8;k++)particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:16,color:'#60e0ff'});
-              if(boss.hp<=0){boss.hp=0;onBossDefeated()}
-              else if(boss.kind==='dragon'&&boss.hp<=dragonPhaseThreshold&&dragonPhase===1)onDragonPhaseEnd();
+              checkBossHp(); // transição de fase / morte do chefe
             }
           }
           if(p.life<=0)bossProjectiles.splice(i,1);
@@ -2665,6 +2802,9 @@
         if(player.attackCooldown>0)player.attackCooldown--;if(player.fireCooldown>0)player.fireCooldown--;
         if(player.slashTimer>0)player.slashTimer--;if(player.invincible>0)player.invincible--;
 
+        // remove inimigos mortos (fora de qualquer loop sobre o array)
+        if(enemies.some(e=>!e.alive))enemies=enemies.filter(e=>e.alive);
+
         enemies.forEach(enemy=>{
           if(!enemy.alive)return;
           enemy.anim+=0.1;
@@ -2693,8 +2833,7 @@
               if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:180}}}
               boss.hp-=dmg;
               for(let k=0;k<5;k++)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:15,color:boss.kind==='dragon'?'#ff4060':boss.kind==='ignis'?'#ff4400':'#c080ff'});
-              if(boss.hp<=0){boss.hp=0;onBossDefeated()}
-              else if(boss.kind==='dragon'&&boss.hp<=dragonPhaseThreshold&&dragonPhase===1)onDragonPhaseEnd();
+              checkBossHp(); // transição de fase / morte do chefe
             }
             f.life=0;
           }
@@ -3157,7 +3296,8 @@
                 ctx.textAlign='left';ctx.textBaseline='alphabetic';
               }
 
-              if(killsNeeded>0)ctx.fillText(`Kills: ${kills}/${killsNeeded}  |  Total: ${totalKills}`,20,78);
+              // chefes não têm contagem de kills: mostra só o total
+              if(killsNeeded>0&&!getTheme().boss)ctx.fillText(`Kills: ${kills}/${killsNeeded}  |  Total: ${totalKills}`,20,78);
               else ctx.fillText(`Total: ${totalKills}`,20,78);
 
               if(boss&&boss.kind==='ignis'){
@@ -3199,7 +3339,18 @@
           }
         }
 
-      function gameLoop(){update();draw();requestAnimationFrame(gameLoop)}
+      function gameLoop(){
+        // agenda o próximo frame ANTES da lógica: se update/draw lançar erro,
+        // o loop continua vivo e o jogo não congela
+        requestAnimationFrame(gameLoop);
+
+        try{
+          update();
+          draw();
+        }catch(err){
+          console.error('Erro no loop do jogo:',err);
+        }
+      }
       carregarImagens().then(()=>{
         hasSave=checkSaveExists();
         gameState='title';titleAlpha=1;titleTimer=0;dialogIndex=0;
