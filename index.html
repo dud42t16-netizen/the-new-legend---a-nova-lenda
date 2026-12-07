@@ -443,7 +443,7 @@
       let scaleAfter80=0;
       let mixSpawnState={meleeLeft:0,shooterLeft:0};
       let post96Step=0,rescueStep=0,rescueTimer=0;
-      let healParticles=[],rescueMonsters=[],friendActors=[],friendShots=[];
+      let rescueHold=0,healParticles=[],rescueMonsters=[],friendActors=[],friendShots=[];
       let showFriends=false,dialogFade=0;
       let partyAllies=[];
       let flameParticles=[];
@@ -942,9 +942,9 @@
 
       function drawSpeechBalloon(x,y,text,borderColor){
         ctx.font='bold 14px Arial';
-        const tw=Math.min(ctx.measureText(text).width,260);
+        const tw=Math.min(ctx.measureText(text).width,Math.max(220,VW-90)); // limita pela largura da tela
         const bw=tw+36,bh=40;
-        const bx=x-bw/2,by=y-bh-14;
+        const bx=Math.max(8,Math.min(VW-bw-8,x-bw/2)),by=y-bh-14; // não sai da tela
         ctx.fillStyle='rgba(0,0,0,0.55)';ctx.beginPath();ctx.roundRect(bx+3,by+3,bw,bh,11);ctx.fill();
         ctx.fillStyle='rgba(8,6,16,0.96)';ctx.beginPath();ctx.roundRect(bx,by,bw,bh,11);ctx.fill();
         ctx.strokeStyle=borderColor;ctx.lineWidth=3.5;ctx.beginPath();ctx.roundRect(bx,by,bw,bh,11);ctx.stroke();
@@ -953,7 +953,7 @@
         ctx.strokeStyle=borderColor;ctx.lineWidth=3;
         ctx.beginPath();ctx.moveTo(x-9,by+bh);ctx.lineTo(x,by+bh+12);ctx.lineTo(x+9,by+bh);ctx.stroke();
         ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText(text,x,by+bh/2+1);
+        ctx.fillText(text,bx+bw/2,by+bh/2+1,tw); // maxWidth: nunca vaza do balão
       }
 
       function drawPartyAllies(){
@@ -1384,8 +1384,8 @@
         dragonWind=0;dragonWindTimer=0;dragonStun=0;dragonGrab=0;dragonGrabMash=0;floorCracks=[];
         bossProjectiles=[];groundMarks=[];allyShootTimer=600;
         lucianBalloon=null;
-        lioraBalloon={text:'Heros, fique atento ao vento das asas!',timer:190};
-        valeriaBalloon={text:'Cuidado! Esse monstro é diferente!',timer:190};
+        lioraBalloon={text:'Heros, fique atento ao vento das asas!',timer:330};
+        valeriaBalloon={text:'Cuidado! Esse monstro é diferente!',timer:300};
       }
 
       function startDragonPhase2Intro(){
@@ -1669,7 +1669,7 @@
               size:18,life:180,dmg:15,reflected:false
             });
             reflectWindow=130;
-            lioraBalloon={text:'Rebata essa magia, Heros!',timer:120};
+            lioraBalloon={text:'Rebata essa magia, Heros!',timer:300};
           }
 
           allyShootTimer--;
@@ -1692,8 +1692,8 @@
         if(dragonModeTimer<=0){
           dragonMode=['both','sword','magic'][Math.floor(Math.random()*3)];
           dragonModeTimer=450+Math.random()*300;
-          if(dragonMode==='sword')lioraBalloon={text:'Só a espada funciona agora!',timer:140};
-          else if(dragonMode==='magic')valeriaBalloon={text:'Use magia! A espada não corta!',timer:140};
+          if(dragonMode==='sword')lioraBalloon={text:'Só a espada funciona agora!',timer:300};
+          else if(dragonMode==='magic')valeriaBalloon={text:'Use magia! A espada não corta!',timer:300};
         }
 
         boss.windCd=Math.max(0,(boss.windCd||0)-1);
@@ -1701,7 +1701,7 @@
           dragonWind=Math.random()<0.5?-1:1;
           dragonWindTimer=110+Math.random()*50;
           boss.windCd=300+Math.random()*140;
-          lioraBalloon={text:'Vento! Segure firme!',timer:110};
+          lioraBalloon={text:'Vento! Segure firme!',timer:300};
         }
         if(dragonWindTimer>0){
           dragonWindTimer--;
@@ -1731,7 +1731,7 @@
         if(dragonGrab<=0&&boss.grabCd<=0&&Math.random()<0.0028){
           if(Math.hypot(player.x+player.size/2-(boss.x+boss.w/2),player.y+player.size/2-(boss.y+boss.h*0.55))<155){
             dragonGrab=150;dragonGrabMash=0;boss.grabCd=420;
-            valeriaBalloon={text:'Heros! Ataca rápido pra se soltar!',timer:160};
+            valeriaBalloon={text:'Heros! Ataca rápido pra se soltar!',timer:300};
           }
         }
         if(dragonGrab>0){
@@ -1765,7 +1765,7 @@
             size:20,life:210,dmg:11,reflected:false
           });
           reflectWindow=145;
-          lioraBalloon={text:'Heros! Rebata essa magia!',timer:145};
+          lioraBalloon={text:'Heros! Rebata essa magia!',timer:300};
         }
 
         allyShootTimer--;
@@ -1850,6 +1850,58 @@
         enemies.push({x,y,size,hp,maxHp:hp,speed:spd,damage:dmg,alive:true,anim:Math.random()*Math.PI*2,canShoot,shootCd:canShoot?(80+Math.random()*50):0,kind,spriteId});
       }
 
+      // Cores dos brilhos da bola de fogo (constantes: nada é recriado a cada frame)
+      const FIRE_CORE=[[0,'#fff6c8'],[0.3,'#ffb030'],[0.65,'rgba(255,90,0,0.55)'],[1,'rgba(255,60,0,0)']];
+      const FIRE_TAIL=[[0,'rgba(255,170,40,0.85)'],[1,'rgba(255,60,0,0)']];
+      const FIRE_BURST=[[0,'rgba(255,255,230,0.95)'],[0.35,'rgba(255,170,50,0.7)'],[1,'rgba(255,60,0,0)']];
+      let fireBursts=[]; // explosões ao acertar
+
+      // Desenha a bola: rastro de brilhos que somem + núcleo que oscila
+      function drawFireball(f){
+        if(f.trail){
+          f.trail.forEach((t,i)=>{
+            const k=(i+1)/f.trail.length; // 0 = mais antigo, 1 = mais novo
+            ctx.globalAlpha=k*0.7;
+            drawGlow('fireTail',FIRE_TAIL,t.x,t.y,f.size*(0.5+0.8*k));
+          });
+          ctx.globalAlpha=1;
+        }
+
+        const flicker=1+Math.sin(f.life*0.9)*0.12; // chama que "respira"
+        drawGlow('fireCore',FIRE_CORE,f.x,f.y,f.size*1.9*flicker);
+      }
+
+      // Explosão ao acertar: clarão + anel + algumas faíscas (menos no mobile)
+      function spawnFireBurst(x,y){
+        fireBursts.push({x:x,y:y,t:0});
+
+        const n=isMobile?3:6;
+        for(let i=0;i<n;i++){
+          particles.push({x:x,y:y,vx:(Math.random()-0.5)*7,vy:(Math.random()-0.5)*7,size:2+Math.random()*2.5,life:18,color:Math.random()<0.5?'#ffb040':'#ff6a1a'});
+        }
+      }
+
+      function updateFireBursts(){
+        for(let i=fireBursts.length-1;i>=0;i--){
+          fireBursts[i].t++;
+          if(fireBursts[i].t>14)fireBursts.splice(i,1);
+        }
+      }
+
+      function drawFireBursts(){
+        fireBursts.forEach(b=>{
+          const k=b.t/14;
+          ctx.globalAlpha=1-k;
+          drawGlow('fireBurst',FIRE_BURST,b.x,b.y,14+k*34);
+          ctx.strokeStyle='rgb(255,210,120)';
+          ctx.lineWidth=1+3*(1-k);
+          ctx.beginPath();
+          ctx.arc(b.x,b.y,6+k*30,0,Math.PI*2);
+          ctx.stroke();
+        });
+        ctx.globalAlpha=1;
+      }
+
       function createFireball(){
         if(player.fireCooldown>0||isPaused)return;
         if(boss&&boss.kind==='dragon'&&dragonMode==='sword')return;
@@ -1881,22 +1933,27 @@
         g.lineCap='butt';
 
         // cada pedaço fica mais grosso e mais forte perto da ponta (ponta = ângulo 0)
+        // três camadas: borda azul profunda, brilho azul-claro e miolo branco (lâmina afiada)
         for(let i=0;i<N;i++){
           const k=(i+1)/N;
           const a0=-TRAIL+TRAIL*(i/N)-0.004;
           const a1=-TRAIL+TRAIL*k;
           const taper=Math.pow(k,1.5);
 
-          // brilho azul-claro externo (largo)
-          g.strokeStyle='rgba(120,200,255,'+(0.55*taper)+')';
-          g.lineWidth=4+34*taper;
+          g.strokeStyle='rgba(60,130,230,'+(0.38*taper)+')';
+          g.lineWidth=6+44*taper;
           g.beginPath();
           g.arc(cx,cy,R,a0,a1);
           g.stroke();
 
-          // miolo branco (fino): dá a sensação de lâmina afiada
-          g.strokeStyle='rgba(240,252,255,'+(0.95*taper)+')';
-          g.lineWidth=1+10*taper;
+          g.strokeStyle='rgba(140,215,255,'+(0.65*taper)+')';
+          g.lineWidth=3+24*taper;
+          g.beginPath();
+          g.arc(cx,cy,R,a0,a1);
+          g.stroke();
+
+          g.strokeStyle='rgba(245,253,255,'+(0.97*taper)+')';
+          g.lineWidth=1+9*taper;
           g.beginPath();
           g.arc(cx,cy,R,a0,a1);
           g.stroke();
@@ -1917,6 +1974,18 @@
       }
 
       // Desenha o corte: a meia-lua gira pela frente do herói (uma única drawImage por frame)
+      // Desenha a meia-lua pré-desenhada girada em 'ang' (uma drawImage)
+      function drawSlashSprite(cx,cy,ang,dw,alpha){
+        ctx.save();
+        ctx.translate(cx,cy);
+        ctx.rotate(ang);
+        if(slashDir<0)ctx.scale(1,-1); // sentido contrário: espelha a cauda
+        ctx.globalAlpha=alpha;
+        ctx.drawImage(slashSprite,-dw/2,-dw/2,dw,dw);
+        ctx.restore();
+      }
+
+      // Desenha o corte: arco principal + eco + anel de impacto + traços de luz
       function drawSlash(){
         if(player.slashTimer<=0)return;
 
@@ -1935,17 +2004,47 @@
 
         const cx=player.x+player.size/2;
         const cy=player.y+player.size/2;
-        const SPAN=Math.PI*0.75; // 135° de varredura
+        const R=swordRange*1.05;               // raio do arco na tela
+        const SPAN=Math.PI*0.75;               // 135° de varredura
         const head=player.angle+slashDir*(-SPAN/2+SPAN*ease);
-        const dw=256*(swordRange*1.05/(256*0.40))*(0.92+0.12*ease); // cresce um pouco ao cortar
+        const dw=256*(R/(256*0.40))*(0.92+0.12*ease); // cresce um pouco ao cortar
 
-        ctx.save();
-        ctx.translate(cx,cy);
-        ctx.rotate(head);
-        if(slashDir<0)ctx.scale(1,-1); // sentido contrário: espelha a cauda
-        ctx.globalAlpha=alpha;
-        ctx.drawImage(slashSprite,-dw/2,-dw/2,dw,dw);
-        ctx.restore();
+        // eco: segundo arco mais fraco e um pouco atrás do principal (sensação de velocidade)
+        const pe=Math.max(0,p-0.22);
+        const echoHead=player.angle+slashDir*(-SPAN/2+SPAN*(1-(1-pe)*(1-pe)));
+        drawSlashSprite(cx,cy,echoHead,dw*0.9,alpha*0.35);
+        drawSlashSprite(cx,cy,head,dw,alpha);
+
+        // anel de luz no ponto de impacto, no meio da varredura
+        const ringStart=SLASH_DELAY+Math.round(SLASH_SWEEP*0.5);
+        if(elapsed>=ringStart&&elapsed<=ringStart+5){
+          const rk=(elapsed-ringStart)/5;
+          ctx.globalAlpha=0.8*(1-rk);
+          ctx.strokeStyle='rgb(225,246,255)';
+          ctx.lineWidth=0.8+2.5*(1-rk);
+          ctx.beginPath();
+          ctx.arc(cx+Math.cos(player.angle)*R*0.95,cy+Math.sin(player.angle)*R*0.95,6+16*rk,0,Math.PI*2);
+          ctx.stroke();
+        }
+
+        // três traços de luz saindo para trás da ponta da lâmina
+        if(elapsed<fadeStart+3){
+          const tx=cx+Math.cos(head)*R,ty=cy+Math.sin(head)*R;
+          const back=head+slashDir*Math.PI/2+Math.PI; // direção contrária ao movimento
+          ctx.globalAlpha=alpha*0.7;
+          ctx.strokeStyle='rgb(235,250,255)';
+          ctx.lineWidth=1.5;
+          for(let i=-1;i<=1;i++){
+            const sx=tx+Math.cos(head)*i*7,sy=ty+Math.sin(head)*i*7;
+            const len=i===0?24:12;
+            ctx.beginPath();
+            ctx.moveTo(sx,sy);
+            ctx.lineTo(sx+Math.cos(back)*len,sy+Math.sin(back)*len);
+            ctx.stroke();
+          }
+        }
+
+        ctx.globalAlpha=1;
       }
 
       // Faíscas no ponto de impacto (poucas, respeitam o limite de partículas do mobile)
@@ -2018,7 +2117,7 @@
               let dmg=boss.kind==='ignis'?swordDmg+1+extra:boss.kind==='dragon'?swordDmg+2+extra:swordDmg+extra;
               if(boss.kind==='ignis'&&ignisDown){
                 ignisDownDamage+=dmg;boss.hp-=dmg;
-                if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:180}}
+                if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:300}}
               }else if(boss.kind==='dragon'){
                 if(dragonStun>0)dmg+=4;
                 boss.hp-=dmg;
@@ -2156,7 +2255,7 @@
       }
 
       function startRescueCutscene(){
-        gameState='rescue';rescueStep=0;rescueTimer=0;healParticles=[];particles=[];friendShots=[];
+        gameState='rescue';rescueStep=0;rescueTimer=0;rescueHold=0;healParticles=[];particles=[];friendShots=[];
         showFriends=false;dialogFade=0;player.hp=2;
         player.x=VW/2-22;player.y=VH*0.58;
         const cx=VW/2,frontY=-100;
@@ -2506,8 +2605,8 @@
             size:18,life:170,dmg:18,reflected:false
           });
           reflectWindow=120;
-          lioraBalloon={text:'Heros! Rebata com a espada!',timer:140};
-          valeriaBalloon={text:'Corta o projétil!',timer:130};
+          lioraBalloon={text:'Heros! Rebata com a espada!',timer:300};
+          valeriaBalloon={text:'Corta o projétil!',timer:300};
         }
 
         if(boss.phase===1){
@@ -2699,8 +2798,8 @@
             p.x+=p.vx;p.y+=p.vy;p.life--;
 
                   if(p.reflected&&boss&&boss.hp>0&&Math.hypot(p.x-(boss.x+boss.w/2),p.y-(boss.y+boss.h*0.5))<65){
-                    if(boss.kind==='dragon'){boss.hp-=50;dragonStun=150;lioraBalloon={text:'Ele ficou desnorteado! Ataca!',timer:150}}
-                    else if(boss.kind==='ignis'){boss.hp-=40;ignisDown=true;ignisDownDamage=0;lioraBalloon={text:'Agora, Heros! Ataca enquanto ele está caído!',timer:200}}
+                    if(boss.kind==='dragon'){boss.hp-=50;dragonStun=150;lioraBalloon={text:'Ele ficou desnorteado! Ataca!',timer:300}}
+                    else if(boss.kind==='ignis'){boss.hp-=40;ignisDown=true;ignisDownDamage=0;lioraBalloon={text:'Agora, Heros! Ataca enquanto ele está caído!',timer:330}}
                     else{boss.hp-=30}
                     p.life=0;
                     for(let k=0;k<25;k++)particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,size:4,life:28,color:'#ffee88'});
@@ -2738,7 +2837,7 @@
             p.x+=p.vx;p.y+=p.vy;p.life--;
             if(boss&&boss.hp>0&&Math.hypot(p.x-(boss.x+boss.w/2),p.y-(boss.y+boss.h*0.5))<55){
               let dmg=p.dmg||4;
-              if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:180}}}
+              if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:300}}}
               boss.hp-=dmg;p.life=0;
               for(let k=0;k<8;k++)particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:16,color:'#60e0ff'});
               checkBossHp(); // transição de fase / morte do chefe
@@ -2765,16 +2864,25 @@
         }else if(rescueStep===1){
           let allArrived=true;
           friendActors.forEach(f=>{if(f.y>f.ty){f.y-=1.8;allArrived=false}else f.y=f.ty});
-          if(allArrived&&rescueTimer>25){
+          if(allArrived)rescueHold++; // conta o tempo parado, com a magia carregada
+          if(allArrived&&rescueHold>18){
             friendActors.forEach((f,i)=>{
               const target=rescueMonsters[i]||rescueMonsters[0];
               const dx=(target.x+target.size/2)-f.x,dy=(target.y+target.size/2)-(f.y+10),dist=Math.sqrt(dx*dx+dy*dy)||1;
-              friendShots.push({x:f.x,y:f.y+10,vx:dx/dist*3.8,vy:dy/dist*3.8,life:100,size:11,hue:i===1?120:280});
+              friendShots.push({x:f.x,y:f.y+10,vx:dx/32,vy:dy/32,life:100,size:13,hue:FRIEND_HUES[i]||280,trail:[]}); // chega ao alvo em 32 ticks (o impacto é em 35)
             });
             rescueStep=2;rescueTimer=0;
           }
         }else if(rescueStep===2){
-          friendShots.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.life--});
+          friendShots.forEach(s=>{
+            s.trail.push({x:s.x,y:s.y}); // rastro
+            if(s.trail.length>10)s.trail.shift();
+            if(rescueTimer<=32){s.x+=s.vx;s.y+=s.vy} // para exatamente no alvo
+            s.life--;
+          });
+
+          // no instante em que a magia chega: faíscas na cor de cada amigo
+          if(rescueTimer===32)rescueMonsters.forEach((m,i)=>spawnImpactSparks(m.x+m.size/2,m.y+m.size/2,FRIEND_HUES[i]||280));
           if(rescueTimer===35){rescueMonsters.forEach(m=>{m.dying=true;spawnDisintegrate(m.x+m.size/2,m.y+m.size/2)});friendShots=[]}
           if(rescueTimer>35)rescueMonsters.forEach(m=>{if(m.dying){m.alpha-=0.012;if(rescueTimer%8===0)spawnDisintegrate(m.x+m.size/2,m.y+m.size/2);if(m.alpha<=0){m.alive=false;m.alpha=0}}});
           if(rescueTimer>120){rescueStep=3;rescueTimer=0;dialogFade=0}
@@ -2782,6 +2890,77 @@
         else if(rescueStep===5){for(let i=healParticles.length-1;i>=0;i--){const p=healParticles[i];p.x+=p.vx;p.y+=p.vy;p.life--;p.size*=0.985;if(p.life<=0)healParticles.splice(i,1)}}
         if(particles.length>100)particles.splice(0,particles.length-100);
         for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vx*=0.97;p.vy*=0.97;p.life--;p.size*=0.98;if(p.life<=0||p.size<0.4)particles.splice(i,1)}
+      }
+
+      // Cor da magia de cada amigo no resgate: Valeria (laranja), Lucian (verde-água), Liora (magenta)
+      const FRIEND_HUES=[28,140,300];
+      const HUE_STOPS={};
+
+      // Cores do brilho para um matiz (guardadas: não recria nada a cada frame)
+      function hueStops(h){
+        return HUE_STOPS[h]||(HUE_STOPS[h]=[[0,'#ffffff'],[0.35,'hsl('+h+',95%,72%)'],[1,'hsla('+h+',95%,50%,0)']]);
+      }
+
+      // Magia disparada pelos amigos: cabeça brilhante com rastro que desvanece
+      function drawFriendShot(s){
+        const stops=hueStops(s.hue);
+
+        s.trail.forEach((t,i)=>{
+          const k=(i+1)/s.trail.length;
+          ctx.globalAlpha=k*0.65;
+          drawGlow('fs'+s.hue,stops,t.x,t.y,s.size*(0.35+0.85*k));
+        });
+
+        ctx.globalAlpha=1;
+        drawGlow('fs'+s.hue,stops,s.x,s.y,s.size*1.6);
+      }
+
+      // Faíscas coloridas no momento em que a magia atinge o monstro
+      function spawnImpactSparks(x,y,hue){
+        const n=isMobile?8:14;
+
+        for(let i=0;i<n;i++){
+          const a=Math.random()*Math.PI*2,sp=1+Math.random()*4;
+          particles.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,size:2+Math.random()*3,life:26,color:'hsl('+hue+',95%,70%)'});
+        }
+      }
+
+      // Efeitos da cena: carga de energia nas mãos, depois flash e ondas no impacto
+      function drawRescueEffects(){
+        if(rescueStep===1){
+          friendActors.forEach((f,i)=>{
+            const hue=FRIEND_HUES[i]||280;
+            // a carga cresce conforme o amigo sobe até a posição (142px de percurso)
+            const charge=Math.max(0,Math.min(1,1-(f.y-f.ty)/142));
+            ctx.globalAlpha=0.35+0.65*charge;
+            drawGlow('fs'+hue,hueStops(hue),f.x,f.y+10,6+22*charge);
+
+            // anel de energia que se fecha enquanto a magia carrega
+            ctx.strokeStyle='hsla('+hue+',95%,75%,'+(0.25+0.5*charge)+')';
+            ctx.lineWidth=2;
+            ctx.beginPath();
+            ctx.arc(f.x,f.y+10,10+16*(1-charge),0,Math.PI*2);
+            ctx.stroke();
+          });
+
+          ctx.globalAlpha=1;
+        }
+
+        // impacto: flash suave na tela + onda de choque colorida em cada monstro
+        if(rescueStep===2&&rescueTimer>=32&&rescueTimer<=56){
+          const k=(rescueTimer-32)/24;
+
+          ctx.fillStyle='rgba(255,255,255,'+(0.3*(1-k))+')';
+          ctx.fillRect(0,0,VW,VH);
+
+          rescueMonsters.forEach((m,i)=>{
+            ctx.strokeStyle='hsla('+(FRIEND_HUES[i]||280)+',95%,75%,'+(0.8*(1-k))+')';
+            ctx.lineWidth=1+4*(1-k);
+            ctx.beginPath();
+            ctx.arc(m.x+m.size/2,m.y+m.size/2,m.size*0.3+k*m.size*0.9,0,Math.PI*2);
+            ctx.stroke();
+          });
+        }
       }
 
       function drawFriendSprite(actor){
@@ -2815,10 +2994,11 @@
         }
         drawFloorBackground(theme);
         rescueMonsters.forEach(m=>{if(!m.alive&&m.alpha<=0)return;ctx.globalAlpha=Math.max(0,m.alpha);drawBigMonster({x:m.x,y:m.y,size:m.size,anim:m.anim});ctx.globalAlpha=1});
-        friendShots.forEach(s=>{const g=ctx.createRadialGradient(s.x,s.y,1,s.x,s.y,s.size);g.addColorStop(0,'#fff');g.addColorStop(0.4,`hsl(${s.hue},90%,70%)`);g.addColorStop(1,`hsla(${s.hue},90%,50%,0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(s.x,s.y,s.size,0,Math.PI*2);ctx.fill()});
+        friendShots.forEach(drawFriendShot);
         particles.forEach(p=>{ctx.globalAlpha=Math.min(1,p.life/30);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});
         drawHerosLying();
         if(showFriends)friendActors.forEach(drawFriendSprite);
+        drawRescueEffects(); // carga de energia, flash e ondas de impacto
         // HP bar maior + texto centralizado
         ctx.fillStyle='#222';ctx.fillRect(20,18,190,22);
         ctx.fillStyle='#ff3333';ctx.fillRect(20,18,(2/Math.max(player.maxHp,2))*190,22);
@@ -2938,23 +3118,37 @@
           if(s.life<=0||s.x<-50||s.x>VW+50||s.y<-50||s.y>VH+50)enemyShots.splice(i,1);
         }
         for(let i=fireballs.length-1;i>=0;i--){
-          const f=fireballs[i];f.x+=f.vx;f.y+=f.vy;f.life--;
-          enemies.forEach(e=>{if(!e.alive)return;if(Math.hypot(e.x+e.size/2-f.x,e.y+e.size/2-f.y)<e.size/2+f.size/2){damageEnemy(e,f.dmg);f.life=0}});
+          const f=fireballs[i];
+          // rastro: guarda as últimas posições (máx. 8)
+          if(!f.trail)f.trail=[];
+          f.trail.push({x:f.x,y:f.y});
+          if(f.trail.length>8)f.trail.shift();
+
+          f.x+=f.vx;f.y+=f.vy;f.life--;
+
+          // brasas soltas pelo caminho (menos no mobile)
+          if(f.life%(isMobile?8:4)===0)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*1.6,vy:(Math.random()-0.5)*1.6,size:2+Math.random()*2,life:16,color:Math.random()<0.5?'#ffaa33':'#ff6a1a'});
+          enemies.forEach(e=>{if(!e.alive)return;if(Math.hypot(e.x+e.size/2-f.x,e.y+e.size/2-f.y)<e.size/2+f.size/2){damageEnemy(e,f.dmg);f.life=0;f.hit=true}});
           if(boss&&boss.hp>0&&Math.hypot(f.x-(boss.x+boss.w/2),f.y-(boss.y+boss.h*0.5))<boss.w*0.4){
             if(boss.kind==='ignis'&&boss.phase<3&&!ignisDown){
               boss.hp=Math.min(boss.maxHp,boss.hp+2);
               for(let k=0;k<5;k++)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:14,color:'#ffaa00'});
             }else if(!(boss.kind==='dragon'&&dragonMode==='sword')){
               let dmg=f.dmg;
-              if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:180}}}
+              if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:300}}}
               boss.hp-=dmg;
               for(let k=0;k<5;k++)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:15,color:boss.kind==='dragon'?'#ff4060':boss.kind==='ignis'?'#ff4400':'#c080ff'});
               checkBossHp(); // transição de fase / morte do chefe
             }
             f.life=0;
+            f.hit=true; // marca para explodir ao sair da lista
           }
-          if(f.life<=0||f.x<-80||f.x>VW+80||f.y<-80||f.y>VH+80)fireballs.splice(i,1);
+          if(f.life<=0||f.x<-80||f.x>VW+80||f.y<-80||f.y>VH+80){
+            if(f.hit)spawnFireBurst(f.x,f.y); // explosão ao acertar
+            fireballs.splice(i,1);
+          }
         }
+        updateFireBursts();
         for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vx*=0.95;p.vy*=0.95;p.life--;p.size*=0.96;if(p.life<=0||p.size<0.5)particles.splice(i,1)}
         if(saveMsgTimer>0)saveMsgTimer--;
       }
@@ -3387,7 +3581,8 @@
               enemyShots.forEach(s=>{ctx.beginPath();ctx.arc(s.x,s.y,s.size,0,Math.PI*2);ctx.fillStyle='#a0f';ctx.fill();ctx.beginPath();ctx.arc(s.x,s.y,s.size*0.5,0,Math.PI*2);ctx.fillStyle='#faf';ctx.fill()});
               particles.forEach(p=>{ctx.globalAlpha=Math.min(1,p.life/28);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});
               healParticles.forEach(p=>{ctx.globalAlpha=Math.min(1,p.life/40);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});
-              fireballs.forEach(f=>{ctx.beginPath();ctx.arc(f.x,f.y,f.size,0,Math.PI*2);ctx.fillStyle='#ff4400';ctx.fill();ctx.beginPath();ctx.arc(f.x,f.y,f.size*0.55,0,Math.PI*2);ctx.fillStyle='#ffcc00';ctx.fill()});
+              fireballs.forEach(drawFireball); // bola de fogo com rastro
+              drawFireBursts();
               if(player.invincible<=0||Math.floor(player.invincible/3)%2===0)drawPlayer();
               drawPartyAllies();
 
