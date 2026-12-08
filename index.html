@@ -68,6 +68,8 @@
       const isMobile=window.matchMedia?window.matchMedia('(pointer: coarse)').matches:(('ontouchstart' in window)||(navigator.maxTouchPoints>0));
 
       // Tamanho LÓGICO do jogo (px CSS): o jogo desenha em cima dele em qualquer aparelho
+      // Zoom do mobile: 1 = tamanho cheio; menor = tudo aparece menor (0.7 mais longe, 0.9 mais perto)
+      const MOBILE_ZOOM=0.8;
       let VW=0,VH=0;
 
       function resizeCanvas(){
@@ -78,8 +80,8 @@
         // resolução interna limitada (mobile 1.5x, PC 2x): nítido e bem mais leve que 3x
         const scale=Math.min(window.devicePixelRatio||1,isMobile?1.5:2);
 
-        VW=Math.floor(vw);
-        VH=Math.floor(vh);
+        VW=Math.floor(vw/(isMobile?MOBILE_ZOOM:1)); // mundo lógico maior = tudo menor na tela
+        VH=Math.floor(vh/(isMobile?MOBILE_ZOOM:1));
         canvas.width=Math.floor(vw*scale);
         canvas.height=Math.floor(vh*scale);
         canvas.style.width=vw+'px';
@@ -907,7 +909,7 @@
         }
         // PC: caixa estreita e centralizada (linhas mais curtas, leitura fácil); mobile: largura total
         const boxW=isMobile?w-28:Math.min(w-28,780);
-        const boxH=isMobile?Math.min(190,h*0.34):Math.min(250,h*0.42);
+        const boxH=isMobile?Math.min(230,h*0.46):Math.min(250,h*0.42); // mobile: mais alta (fonte maior compensa o zoom)
         const boxY=h-boxH-14,boxX=(w-boxW)/2;
         ctx.fillStyle='rgba(0,0,0,0.88)';ctx.fillRect(boxX,boxY,boxW,boxH);
         ctx.strokeStyle='#c9a227';ctx.lineWidth=3;ctx.strokeRect(boxX,boxY,boxW,boxH);
@@ -916,7 +918,7 @@
         const maxWidth=boxW-28;
         const startY=boxY+(speaker?48:30);
         const limitY=boxY+boxH-16;
-        let fontSize=isMobile?14:16,lines=[]; // PC começa em 16px (confortável); reduz só se faltar espaço
+        let fontSize=isMobile?17:16,lines=[]; // PC começa em 16px (confortável); reduz só se faltar espaço
 
         for(;fontSize>=9;fontSize--){
           ctx.font=fontSize+'px Georgia,serif';
@@ -1043,7 +1045,7 @@
         {type:'story',speaker:'',portrait:null,text:'Em um mundo de magia existe uma torre, o lar dos monstros. Da torre saíam criaturas que espalhavam caos pelo mundo, até que o herói do passado — considerado uma lenda — sacrificou a própria vida para selar a torre.'},
         {type:'story',speaker:'',portrait:null,text:'Mas o selo era temporário. Cem anos depois, ele começa a se romper. Os monstros voltarão a sair. E quando o rei deles surgir junto, a humanidade não terá chance.'},
         {type:'story',speaker:'',portrait:null,text:'A humanidade reuniu os guerreiros mais fortes para entrar na torre antes que o selo se quebrasse. Porém, alguns só se preocupavam consigo mesmos. Outros tinham medo. Ninguém se atreveu a ir.'},
-        {type:'story',speaker:'',portrait:null,text:'Até que surgiu um guerreiro destemido. Aquele que declarou que entraria na torre sozinho, com coragem e uma fúria que queimava como o sol. Seu nome era Heros.'},
+        {type:'story',speaker:'',portrait:null,text:'Até que surgiu um guerreiro destemido. Aquele que declarou que entraria na torre sozinho, com coragem e uma fúria que queimava como o sol. Esse guerreiro era você.'},
         {type:'meeting',speaker:'Vozes',portrait:null,text:'Você vai sozinho? Está louco? Deve ser piada!'},
         {type:'meeting',speaker:'Mago Ancião',portrait:'mago-anciao',text:'Heros, com o seu nível de poder, sendo um cavaleiro forte e habilidoso com magia, é provável que você limpe os primeiros andares com facilidade. Mas e os andares superiores? E o rei deles? Você não conseguirá sozinho.'},
         {type:'meeting',speaker:'Heros',portrait:'heros',text:'Eu darei um fim a esses monstros malditos que destruíram nosso lar. Vou entrar lá e fazer com que sofram. Darei minha vida por isso. Matarei o máximo que puder. Quando eu cair, juntem o maior exército possível e enfrentem apenas o rei deles. Isso ajuda, não é?'},
@@ -1051,7 +1053,7 @@
         {type:'meeting',speaker:'Heros',portrait:'heros',text:'Será o suficiente. Eles conhecerão o medo. Já está decidido. Estou pronto. Partirei agora, depois de me despedir dos meus companheiros. Juntem os mais habilidosos.'},
         {type:'meeting',speaker:'Mago Ancião',portrait:'mago-anciao',text:'Entendido. Não temos escolha. Eu lhe desejo sorte. Que as almas dos guerreiros e do herói da lenda estejam com você. Adeus, meu rapaz. Foi uma honra lutar ao seu lado.'},
         {type:'meeting',speaker:'Heros',portrait:'heros',text:'Digo o mesmo. Adeus, guerreiros.'},
-        {type:'friends',speaker:'',portrait:null,text:'Heros encontra seus amigos: Liora e os irmãos Valeria e Lucian.'},
+        {type:'friends',speaker:'',portrait:null,text:'Você encontra seus amigos: Liora e os irmãos Valeria e Lucian.'},
         {type:'friends',speaker:'Valeria',portrait:'valeria',text:'Isso é loucura, Heros. Por favor, reconsidere. Por nós. Não deixaremos que você parta.'},
         {type:'friends',speaker:'Liora',portrait:'liora',text:'Por favor, Heros...'},
         {type:'friends',speaker:'Lucian',portrait:'lucian',text:'Vamos lá, cara... assim não dá. Não vai ser um caminho tranquilo.'},
@@ -1062,14 +1064,14 @@
         {type:'friends',speaker:'Liora',portrait:'liora',text:'...'},
         {type:'friends',speaker:'Lucian',portrait:'lucian',text:'...'},
         {type:'friends',speaker:'Heros',portrait:'heros',text:'Não temos escolha. Adeus, amigos. Obrigado por tudo. Darei minha vida pelo nosso lar. Adeus.'},
-        {type:'friends',speaker:'',portrait:null,text:'Heros parte, deixando seus amigos que choram ao ver sua partida, com culpa e dor. Eles se despedem de você.'},
-        {type:'tower',speaker:'',portrait:null,text:'Heros chega à torre. A barreira repele monstros, mas não tem efeito em humanos. Ele entra sem problemas.'},
+        {type:'friends',speaker:'',portrait:null,text:'Você parte, deixando seus amigos que choram ao ver sua partida, com culpa e dor. Eles se despedem de você.'},
+        {type:'tower',speaker:'',portrait:null,text:'Você chega à torre. A barreira repele monstros, mas não tem efeito em humanos. Você entra sem problemas.'},
         {type:'tower',speaker:'Heros',portrait:'heros',text:'Respirando fundo, com fúria e determinação, Heros lembra da promessa de vingança que fez diante do seu vilarejo destruído. Com o foco renovado, ele avança.'}
       ];
 
       const postTempestasDialogs=[
         {speaker:'Tempestas',portrait:'tempestas',text:'Vocês... são bem fortes. Trabalham bem em equipe, dá para ver que confiam um no outro. Mas eu quero ver no próximo andar... hahaha. Ignis, o Mestre das Chamas, o braço direito de Vossa Majestade, o rei de todos os monstros e governante supremo da torre. Eu não sou forte como ele. Vocês irão ser derretidos... hahahahaha.'},
-        {speaker:'',portrait:null,text:'Heros dá o golpe final.'},
+        {speaker:'',portrait:null,text:'Você dá o golpe final.'},
         {speaker:'Heros',portrait:'heros',text:'Cale-se. Vamos descansar um pouco e avançar.'},
         {speaker:'Valeria',portrait:'valeria',text:'Temos que bolar um plano, Heros. Essa maldita era bem forte. Duvido que ela estava blefando quando falou do tal Ignis.'},
         {speaker:'Lucian',portrait:'lucian',text:'Até o nome do maldito tem a ver com fogo, não é, Liora?'},
@@ -1121,10 +1123,10 @@
         {speaker:'Liora',portrait:'liora',text:'Sim. Heros significa herói.'},
         {speaker:'Valeria',portrait:'valeria',text:'Fora que você tem a mesma magia de fogo do herói. Quer mais provas? Posso continuar.'},
         {speaker:'Heros',portrait:'heros',text:'Basta por enquanto. Isso não é importante. Vamos seguir nosso objetivo.'},
-        {speaker:'',portrait:null,text:'Heros caminha até Ignis com um olhar frio e assassino, e pisa em sua cabeça, esfregando-a no chão.'},
+        {speaker:'',portrait:null,text:'Você caminha até Ignis com um olhar frio e assassino, e pisa em sua cabeça, esfregando-a no chão.'},
         {speaker:'Heros',portrait:'heros',text:'Eu disse que esfregaria sua cara no chão, seu verme. Pague pelo nosso lar e por tudo que você já fez, desgraçado.'},
         {speaker:'Ignis',portrait:'ignis',text:'Aahhh… humano… isso não ficará assim… Darei minha magia ao meu rei para que acabe de uma vez com todos vocês.'},
-        {speaker:'',portrait:null,text:'Percebendo que Ignis estava fazendo algo suspeito, Heros e Valeria avançam com suas espadas e colocam um fim nele. Porém, ao morrer, Ignis se desfaz em chamas e vira uma bola de magia de fogo.'},
+        {speaker:'',portrait:null,text:'Percebendo que Ignis estava fazendo algo suspeito, você e Valeria avançam com suas espadas e colocam um fim nele. Porém, ao morrer, Ignis se desfaz em chamas e vira uma bola de magia de fogo.'},
         {speaker:'Lucian',portrait:'lucian',text:'Aquilo é a magia dele! Se chegar ao rei, ele ficará mais forte do que já é. Temos que impedir!'},
         {speaker:'',portrait:null,text:'Eles correm focados atrás da magia de Ignis, que segue em direção ao próximo andar. Conseguem alcançá-la no último instante. Respiram aliviados… mas, quando se dão conta, já estão no último andar. A entrada atrás deles se fecha. E havia um problema maior: depois da batalha intensa com Ignis, ninguém havia descansado. Feridos e cansados, o grupo se vê em um andar assustador, sentindo uma presença que fazia a de Ignis parecer um inseto.'}
       ];
@@ -1132,10 +1134,10 @@
         const typhonDialogs=[
           {speaker:'Typhon',portrait:null,text:'Eu sou Typhon, rei dos monstros. Humanos… pagaram pelas vidas dos meus filhos.'},
           {speaker:'',portrait:null,text:'Todos ficam em silêncio, observando aterrorizados e ainda ofegantes.'},
-          {speaker:'',portrait:null,text:'Typhon concentra a visão em Heros.'},
+          {speaker:'',portrait:null,text:'Typhon concentra a visão em você.'},
           {speaker:'Typhon',portrait:null,text:'Você? Eu sabia que Ignis tinha falhado em sua missão, mas não esperava que viesse até mim tão cedo. Você tem a mesma presença daquele verme petulante. Parece que eu estava certo em minha hipótese… mas parece mais fraco. Acho que ainda não chegou ao seu potencial máximo.'},
           {speaker:'Heros',portrait:'heros',text:'Cale-se. Viemos dar um fim a você, e isso é o que vamos fazer. Prepare-se, lagarto de asas.'},
-          {speaker:'',portrait:null,text:'Ouvindo o grito de Heros, seus amigos se recompõem.'},
+          {speaker:'',portrait:null,text:'Ouvindo o seu grito, seus amigos se recompõem.'},
           {speaker:'Liora',portrait:'liora',text:'Vamos.'},
           {speaker:'Valeria',portrait:'valeria',text:'Vamos com tudo até o fim.'},
           {speaker:'Lucian',portrait:'lucian',text:'Você vai cair, bicho feio.'},
@@ -1144,7 +1146,7 @@
 
         const phase2Dialogs=[
           {speaker:'Typhon',portrait:null,text:'Humanos insolentes.'},
-          {speaker:'',portrait:null,text:'Typhon lança uma magia densa e poderosa que destrói a barreira que os amigos de Heros usavam para se proteger. O impacto é tremendo e eles caem no chão, desacordados, já no limite.'},
+          {speaker:'',portrait:null,text:'Typhon lança uma magia densa e poderosa que destrói a barreira que seus amigos usavam para se proteger. O impacto é tremendo e eles caem no chão, desacordados, já no limite.'},
           {speaker:'Heros',portrait:'heros',text:'Amigos!'},
           {speaker:'Typhon',portrait:null,text:'Finalmente eles não atrapalharão mais. Você já está exausto, falso herói. Conseguirá proteger seus amigos queridos?'},
           {speaker:'Heros',portrait:'heros',text:'Protegerei eles com minha vida, seu maldito. Te desafio a tocar neles. Não permitirei nunca!'},
@@ -1153,7 +1155,7 @@
 
       const phase3Dialogs=[
         {speaker:'Typhon',portrait:null,text:'Verme imundo, você é muito irritante. Tem a audácia de usar meus ataques contra mim? Como ousa?'},
-        {speaker:'',portrait:null,text:'Heros fala já cuspindo sangue, exausto e ferido.'},
+        {speaker:'',portrait:null,text:'Você fala já cuspindo sangue, exausto e ferido.'},
         {speaker:'Heros',portrait:'heros',text:'Cale-se... ahh. Darei um fim a você, tenha certeza.'},
         {speaker:'',portrait:null,text:'Typhon, já cansado por levar um dano bem considerável, diz:'},
         {speaker:'Typhon',portrait:null,text:'Como é arrogante. Não passa de um humano frágil. Já nem consegue se manter em pé.'},
@@ -1163,8 +1165,8 @@
         {speaker:'Lucian',portrait:'lucian',text:'Heros, eu usarei minha magia de cura em você e nas duas aqui. As poções não me deixaram novo em folha... então será a última coisa que posso fazer. Liora tem as magias melhores que as minhas e você já está no limite, precisa de cura. Depois eu vou apagar de novo, e tomara que eu consiga acordar depois disso tudo.'},
         {speaker:'Heros',portrait:'heros',text:'Não faça nada perigoso, idiota. Não use magia demais. Sabe que isso é fatal.'},
         {speaker:'Typhon',portrait:null,text:'Irá se matar pelos seus amigos? Hahahaha, que nobre.'},
-        {speaker:'',portrait:null,text:'Lucian, com sua magia de cura subestimada pelo rei dos monstros, cura seus amigos e restaura a mana deles. Apesar de não ser em 100%, seus amigos voltam com tudo, enquanto Lucian cai olhando para Heros. Nenhuma palavra foi dita, mas Heros sabia o que aquele olhar dizia: Heros, acabe com tudo.'},
-        {speaker:'',portrait:null,text:'Heros levanta furioso e determinado, e logo atrás levantam Liora e Valeria.'},
+        {speaker:'',portrait:null,text:'Lucian, com sua magia de cura subestimada pelo rei dos monstros, cura seus amigos e restaura a mana deles. Apesar de não ser em 100%, seus amigos voltam com tudo, enquanto Lucian cai olhando para você. Nenhuma palavra foi dita, mas você sabia o que aquele olhar dizia: acabe com tudo.'},
+        {speaker:'',portrait:null,text:'Você levanta furioso e determinado, e logo atrás levantam Liora e Valeria.'},
         {speaker:'Heros',portrait:'heros',text:'Liora! Lucian usou suas últimas energias para curar a nós. Erga a barreira com a Valeria e usem as magias de ataque e suporte que conseguirem. Acabaremos com esse maldito agora!'},
         {speaker:'Valeria',portrait:'valeria',text:'Heros, meu irmão está bem?'},
         {speaker:'Liora',portrait:'liora',text:'Usei uma magia pra dar um pouco de mana pra ele. Assim ele deve aguentar até sairmos daqui. Temos que acabar com isso rápido.'},
@@ -1198,14 +1200,14 @@
         {speaker:'',portrait:null,text:'O mago ancião se desfaz, consumido pela magia. Lucian acorda meio confuso, mas quase 100%.'},
         {speaker:'Lucian',portrait:'lucian',text:'Heros? O que aconteceu?'},
         {speaker:'Heros',portrait:'heros',text:'Cof... cof... Lucian, rápido... cure as meninas.'},
-        {speaker:'',portrait:null,text:'Lucian cura Liora e Valeria. Todos, após se recomporem, descem a torre emocionados e felizes por estarem juntos de novo, por estarem vivos, e principalmente porque o mundo finalmente está em paz. Enquanto descem, Heros conta sobre o ancião e sobre sua origem e linhagem heroica.'},
+        {speaker:'',portrait:null,text:'Lucian cura Liora e Valeria. Todos, após se recomporem, descem a torre emocionados e felizes por estarem juntos de novo, por estarem vivos, e principalmente porque o mundo finalmente está em paz. Enquanto descem, você conta sobre o ancião e sobre sua origem e linhagem heroica.'},
         {speaker:'',portrait:null,text:'Quando saem da torre, são recebidos como verdadeiros heróis pelos que se reuniram pelo plano anterior. Graças a você e seus amigos, nenhum deles precisou fazer nada.'},
         {speaker:'',portrait:null,text:'Depois de muito tempo comemorando e sendo exaltados, você e seus amigos vão à casa do mago ancião. Você pega o diário que ele havia falado.'},
         {speaker:'',portrait:null,text:'Enquanto sobem uma colina com uma paisagem linda e aconchegante, você lê o diário junto de seus amigos. Inúmeras informações. Vocês se sentem ainda mais gratos ao mago ancião.'},
         {speaker:'',portrait:null,text:'Quando chegam ao lugar desejado, com a linda vista, fazem uma lápide em memória ao salvador de vocês. Depois de agradecer e prestar as homenagens, caminham de volta para a cidade... rindo e juntos.'},
         {speaker:'',portrait:null,text:'Os nomes de todos foram escritos nos livros. Estátuas foram feitas sobre vocês. Todos agradeceram pela tão esperada paz.'},
         {speaker:'',portrait:null,text:'E nos livros de história estava o seu nome.'},
-        {speaker:'',portrait:null,text:'Heros, a nova lenda.'}
+        {speaker:'',portrait:null,text:'Você, a nova lenda.'}
       ];
 
       const rescueDialogs=[
@@ -1225,7 +1227,7 @@
         {speaker:'Liora',portrait:'liora',text:'Sim, Heros.'},
         {speaker:'Lucian',portrait:'lucian',text:'Vamo com tudo.'},
         {speaker:'Valeria',portrait:'valeria',text:'Daremos um fim a esses vermes imundos. Juntos.'},
-        {speaker:'',portrait:null,text:'Com lágrimas de felicidade, seus amigos respondem. Pela primeira vez em dias, Heros não está sozinho.'}
+        {speaker:'',portrait:null,text:'Com lágrimas de felicidade, seus amigos respondem. Pela primeira vez em dias, você não está sozinho.'}
       ];
 
       const tempestasDialogs=[
@@ -3461,7 +3463,7 @@
 
           if(gameState==='post93'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já não estou mais aguentando. Meus remédios e poções já estão acabando, minha comida também. Já estou exausto. Estou uns 6 dias aqui, eu acho. Tive que começar a descansar mais. Os monstros estão em um nível absurdo. Tenho que me livrar deles ou a humanidade já era. Pelo meu lar, pelos meus amigos queridos, darei um fim a esses vermes.','heros');return}
 
-          if(gameState==='post96'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);if(post96Step===0)drawDialogBox('Heros','Droga... já estou sem forças e muito ferido. Esse último andar exigiu demais. Tenho que continuar... vou descansar um pouco...','heros');else drawDialogBox('','Heros desmaia antes de terminar a frase. Ferido e exausto, ele já tinha dado tudo de si há muito tempo. Normalmente seria impossível uma pessoa sozinha chegar até esse andar. Heros acorda exausto, sentindo o selo da torre já se romper, junta forças e parte ao próximo andar.',null);return}
+          if(gameState==='post96'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);if(post96Step===0)drawDialogBox('Heros','Droga... já estou sem forças e muito ferido. Esse último andar exigiu demais. Tenho que continuar... vou descansar um pouco...','heros');else drawDialogBox('','Você desmaia antes de terminar a frase. Ferido e exausto, você já tinha dado tudo de si há muito tempo. Normalmente seria impossível uma pessoa sozinha chegar até esse andar. Você acorda exausto, sentindo o selo da torre já se romper, junta forças e parte ao próximo andar.',null);return}
 
           if(gameState==='rescue'){drawRescueScene();return}
 
