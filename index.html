@@ -121,6 +121,7 @@
         if(boss&&boss.kind!=='ignis')boss.x=(VW-boss.w)/2;
         player.x=Math.min(player.x,VW-player.size);
       }
+
       resizeCanvas();
       window.addEventListener('resize',resizeCanvas);
       if(window.visualViewport)window.visualViewport.addEventListener('resize',resizeCanvas);
@@ -224,6 +225,7 @@
         sfxFire=new Audio(SPRITE_PATH+'fire.mp3');
         sfxFire.preload='auto';
         sfxFire.volume=0.4;
+        audioPronto=true;
       }
 
       function stopBgm(){
@@ -326,9 +328,10 @@
       }
 
       let audioUnlocked=false;
+      let audioPronto=false; // vira true quando todos os sons já foram criados
 
       function unlockAudio(){
-        if(window.__audioUnlocked)return;
+        if(window.__audioUnlocked||!audioPronto)return;
         window.__audioUnlocked=true;
         audioUnlocked=true;
 
@@ -398,9 +401,9 @@
 
         {name:'Andar 10 - Abismo',ground:'#0a0a0a',accent:'#222',enemy:'#000',type:'big'},
 
-        {name:'Andar 20 - Eco Dos Fantasmas',ground:'#1a2a1a',accent:'#2a4a2a',enemy:'#0a150a',type:'scale',count:22},
+        {name:'Andar 20 - Eco dos Fantasmas',ground:'#1a2a1a',accent:'#2a4a2a',enemy:'#0a150a',type:'scale',count:22},
 
-        {name:'Andar 30 - Profundezas Fantasmagoricas',ground:'#1a1a2a',accent:'#2a2a4a',enemy:'#0a0a15',type:'scale',count:22},
+        {name:'Andar 30 - Profundezas Fantasmagóricas',ground:'#1a1a2a',accent:'#2a2a4a',enemy:'#0a0a15',type:'scale',count:22},
 
         {name:'Andar 40 - Arcanos',ground:'#2a1a2a',accent:'#4a2a4a',enemy:'#150a15',type:'mage',count:6,hp:8},
 
@@ -527,6 +530,10 @@
       const joyZone=document.getElementById('joystickZone');
       const skipBtn=document.getElementById('skipBtn');
 
+      // MODO DE TESTE: mude para true para ter o botão "Pular Andar"
+      const DEBUG=false;
+      if(!DEBUG)skipBtn.remove();
+
       // Solta o joystick à força (usado quando os controles somem, ex.: pausa ou morte)
       function resetJoy(){
         joyActive=false;
@@ -612,55 +619,141 @@
         ctx.fillStyle='#e8d5a3';ctx.fillText('Heros',player.x+player.size/2,player.y-9);
       }
 
-      function drawBigMonster(e){
-        const cx=e.x+e.size/2,cy=e.y+e.size/2;
-        const s=e.size*(1+Math.sin(e.anim)*0.04);
-        const pulse=0.5+Math.sin(e.anim*1.5)*0.5;
-        const armSwing=Math.sin(e.anim*1.3)*0.22;
-        ctx.fillStyle='rgba(0,0,0,0.35)';
-        ctx.beginPath();ctx.ellipse(cx,e.y+e.size+4,s*0.42,8,0,0,Math.PI*2);ctx.fill();
-        ctx.save();ctx.translate(cx-s*0.38,cy+s*0.02);ctx.rotate(-0.55+armSwing);
-        ctx.fillStyle='#2a1212';ctx.beginPath();ctx.moveTo(-s*0.06,0);ctx.lineTo(s*0.06,0);ctx.lineTo(s*0.1,s*0.42);ctx.lineTo(-s*0.1,s*0.42);ctx.closePath();ctx.fill();
-        ctx.fillStyle='#1f0e0e';ctx.fillRect(-s*0.09,s*0.38,s*0.18,s*0.18);
-        ctx.fillStyle='#150808';ctx.beginPath();ctx.arc(0,s*0.58,s*0.11,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle='#4a1818';ctx.lineWidth=Math.max(2,s*0.04);ctx.lineCap='round';
-        for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(i*s*0.05,s*0.62);ctx.lineTo(i*s*0.09,s*0.78);ctx.stroke()}
-        ctx.restore();
-        ctx.save();ctx.translate(cx+s*0.38,cy+s*0.02);ctx.rotate(0.55-armSwing);
-        ctx.fillStyle='#2a1212';ctx.beginPath();ctx.moveTo(-s*0.06,0);ctx.lineTo(s*0.06,0);ctx.lineTo(s*0.1,s*0.42);ctx.lineTo(-s*0.1,s*0.42);ctx.closePath();ctx.fill();
-        ctx.fillStyle='#1f0e0e';ctx.fillRect(-s*0.09,s*0.38,s*0.18,s*0.18);
-        ctx.fillStyle='#150808';ctx.beginPath();ctx.arc(0,s*0.58,s*0.11,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle='#4a1818';ctx.lineWidth=Math.max(2,s*0.04);ctx.lineCap='round';
-        for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(i*s*0.05,s*0.62);ctx.lineTo(i*s*0.09,s*0.78);ctx.stroke()}
-        ctx.restore();
-        const bodyGrad=ctx.createRadialGradient(cx-s*0.15,cy-s*0.2,s*0.1,cx,cy,s*0.55);
-        bodyGrad.addColorStop(0,'#4a3030');bodyGrad.addColorStop(0.45,'#2a1515');bodyGrad.addColorStop(1,'#120808');
-        ctx.fillStyle=bodyGrad;
+      // ===== TITÃS (andares 8, 9, 10, 97) E COLOSSOS FINAIS (andar 80) =====
+      // Cores por andar (chave = índice do andar). rocha/luz/sombra = pedra; brilho = núcleo e olhos
+      const TITA_CORES={
+        7:{rocha:'#6b4a3e',luz:'#94705c',sombra:'#35211c',brilho:'#ff7a1a'},  // 8: magma
+        8:{rocha:'#4a5578',luz:'#7380aa',sombra:'#232a42',brilho:'#4fd8ff'},  // 9: tempestade
+        9:{rocha:'#38324a',luz:'#635a80',sombra:'#17131f',brilho:'#b45cff'},  // 10: abismo
+        16:{rocha:'#47262a',luz:'#75434a',sombra:'#1f0d10',brilho:'#ff2a1a'}, // 80: colossos finais
+        padrao:{rocha:'#514050',luz:'#7c657a',sombra:'#261c27',brilho:'#ff3d6e'}
+      };
+
+      // Polígono preenchido e contornado. Pontos em unidades do tamanho do titã (0 = centro)
+      function titaForma(pontos,cor){
         ctx.beginPath();
-        ctx.moveTo(cx-s*0.42,cy+s*0.35);ctx.quadraticCurveTo(cx-s*0.5,cy-s*0.1,cx-s*0.28,cy-s*0.4);
-        ctx.quadraticCurveTo(cx,cy-s*0.52,cx+s*0.28,cy-s*0.4);ctx.quadraticCurveTo(cx+s*0.5,cy-s*0.1,cx+s*0.42,cy+s*0.35);
-        ctx.quadraticCurveTo(cx,cy+s*0.48,cx-s*0.42,cy+s*0.35);ctx.fill();
-        ctx.strokeStyle='#5a4040';ctx.lineWidth=2.5;
-        ctx.beginPath();ctx.moveTo(cx-s*0.3,cy-s*0.15);ctx.lineTo(cx-s*0.1,cy+s*0.2);ctx.moveTo(cx+s*0.3,cy-s*0.15);ctx.lineTo(cx+s*0.1,cy+s*0.2);ctx.moveTo(cx-s*0.2,cy+s*0.1);ctx.lineTo(cx+s*0.2,cy+s*0.1);ctx.stroke();
-        ctx.fillStyle='#1a0a0a';
-        ctx.beginPath();ctx.moveTo(cx-s*0.22,cy-s*0.38);ctx.quadraticCurveTo(cx-s*0.38,cy-s*0.7,cx-s*0.15,cy-s*0.55);ctx.quadraticCurveTo(cx-s*0.18,cy-s*0.45,cx-s*0.22,cy-s*0.38);ctx.fill();
-        ctx.beginPath();ctx.moveTo(cx+s*0.22,cy-s*0.38);ctx.quadraticCurveTo(cx+s*0.38,cy-s*0.7,cx+s*0.15,cy-s*0.55);ctx.quadraticCurveTo(cx+s*0.18,cy-s*0.45,cx+s*0.22,cy-s*0.38);ctx.fill();
-        const eyeGlow=ctx.createRadialGradient(cx-s*0.14,cy-s*0.12,1,cx-s*0.14,cy-s*0.12,s*0.12);
-        eyeGlow.addColorStop(0,`rgba(255,40,40,${0.7+pulse*0.3})`);eyeGlow.addColorStop(1,'rgba(180,0,0,0)');
-        ctx.fillStyle=eyeGlow;ctx.beginPath();ctx.arc(cx-s*0.14,cy-s*0.12,s*0.12,0,Math.PI*2);ctx.fill();
-        ctx.beginPath();ctx.arc(cx+s*0.14,cy-s*0.12,s*0.12,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#ff2222';
-        ctx.beginPath();ctx.ellipse(cx-s*0.14,cy-s*0.12,s*0.06,s*0.04,0,0,Math.PI*2);ctx.fill();
-        ctx.beginPath();ctx.ellipse(cx+s*0.14,cy-s*0.12,s*0.06,s*0.04,0,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle='#3a1010';ctx.lineWidth=2;
-        ctx.beginPath();ctx.moveTo(cx-s*0.15,cy+s*0.12);ctx.quadraticCurveTo(cx,cy+s*0.22,cx+s*0.15,cy+s*0.12);ctx.stroke();
-        ctx.fillStyle='#1a0a0a';ctx.fillRect(cx-s*0.32,cy+s*0.32,s*0.14,s*0.18);ctx.fillRect(cx+s*0.18,cy+s*0.32,s*0.14,s*0.18);
-        ctx.fillStyle='#4a2020';
-        ctx.fillRect(cx-s*0.34,cy+s*0.48,s*0.06,s*0.06);ctx.fillRect(cx-s*0.22,cy+s*0.48,s*0.06,s*0.06);
-        ctx.fillRect(cx+s*0.16,cy+s*0.48,s*0.06,s*0.06);ctx.fillRect(cx+s*0.28,cy+s*0.48,s*0.06,s*0.06);
+        pontos.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+        ctx.closePath();
+        ctx.fillStyle=cor;
+        ctx.fill();
+        ctx.stroke();
       }
 
-      function drawMegaMonster(e){drawBigMonster(e);const cx=e.x+e.size/2,cy=e.y+e.size/2,s=e.size;const aura=ctx.createRadialGradient(cx,cy,s*0.3,cx,cy,s*0.7);aura.addColorStop(0,'rgba(180,30,30,0)');aura.addColorStop(1,`rgba(255,40,20,${0.08+Math.sin(e.anim)*0.05})`);ctx.fillStyle=aura;ctx.beginPath();ctx.arc(cx,cy,s*0.7,0,Math.PI*2);ctx.fill()}
+      // Braço e perna de um lado (lado: -1 esquerda, 1 direita)
+      function titaMembros(lado,passo,c){
+        const ergue=Math.max(0,passo*lado)*0.05; // o pé levanta ao andar
+        const balanco=passo*lado*0.04;
+
+        // perna e pé
+        titaForma([[lado*0.07,0.2],[lado*0.25,0.18],[lado*0.27,0.46-ergue],[lado*0.09,0.46-ergue]],c.sombra);
+        titaForma([[lado*0.06,0.42-ergue],[lado*0.3,0.42-ergue],[lado*0.33,0.5-ergue],[lado*0.05,0.5-ergue]],c.rocha);
+
+        // braço e punho gigante
+        titaForma([[lado*0.27,-0.17],[lado*0.43,-0.1],[lado*0.47,0.14+balanco],[lado*0.34,0.15+balanco]],c.sombra);
+        titaForma([[lado*0.32,0.1+balanco],[lado*0.49,0.09+balanco],[lado*0.53,0.27+balanco],[lado*0.42,0.34+balanco],[lado*0.31,0.26+balanco]],c.rocha);
+
+        // ombreira de pedra com ponta
+        titaForma([[lado*0.18,-0.24],[lado*0.33,-0.36],[lado*0.38,-0.29],[lado*0.49,-0.22],[lado*0.46,-0.07],[lado*0.27,-0.07]],c.rocha);
+        titaForma([[lado*0.23,-0.24],[lado*0.33,-0.33],[lado*0.43,-0.21],[lado*0.33,-0.18]],c.luz);
+      }
+
+      // Titã de pedra com núcleo incandescente. A área de colisão continua sendo e.size
+      function drawBigMonster(e){
+        const c=TITA_CORES[floorOrder[floorIndex]]||TITA_CORES.padrao;
+        const s=e.size;
+        const passo=Math.sin(e.anim*1.3);
+        const pulso=0.5+Math.sin(e.anim*1.5)*0.5;
+
+        ctx.save();
+        ctx.translate(e.x+s/2,e.y+s/2);
+        ctx.scale(s,s); // daqui em diante 1 = tamanho do titã
+        ctx.strokeStyle='#0b0708';
+        ctx.lineWidth=0.018;
+        ctx.lineJoin='round';
+        ctx.lineCap='round';
+
+        // sombra no chão
+        ctx.fillStyle='rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(0,0.5,0.45,0.08,0,0,Math.PI*2);
+        ctx.fill();
+
+        titaMembros(-1,passo,c);
+        titaMembros(1,passo,c);
+
+        ctx.translate(0,-Math.abs(passo)*0.015); // o tronco balança com o passo
+
+        // tronco e placas do peito
+        titaForma([[-0.3,-0.22],[0,-0.29],[0.3,-0.22],[0.33,-0.02],[0.19,0.25],[-0.19,0.25],[-0.33,-0.02]],c.rocha);
+        titaForma([[-0.26,-0.18],[-0.03,-0.21],[-0.06,0],[-0.27,-0.01]],c.luz);
+        titaForma([[0.26,-0.18],[0.03,-0.21],[0.06,0],[0.27,-0.01]],c.luz);
+
+        // rachaduras brilhantes (pulsam)
+        ctx.save();
+        ctx.globalAlpha=0.55+pulso*0.45;
+        ctx.strokeStyle=c.brilho;
+        ctx.lineWidth=0.022;
+        ctx.beginPath();
+        ctx.moveTo(0,0.04);ctx.lineTo(-0.12,0.09);ctx.lineTo(-0.15,0.2);
+        ctx.moveTo(0,0.04);ctx.lineTo(0.13,0.07);ctx.lineTo(0.14,0.18);
+        ctx.moveTo(0,0.04);ctx.lineTo(0.03,0.15);ctx.lineTo(-0.02,0.23);
+        ctx.moveTo(0,0.04);ctx.lineTo(-0.16,-0.04);ctx.lineTo(-0.27,0);
+        ctx.stroke();
+
+        // núcleo no peito (brilho em cache, sem gradiente novo a cada frame)
+        drawGlow('tita'+c.brilho,[[0,'#ffffff'],[0.25,c.brilho],[1,'rgba(0,0,0,0)']],0,0.02,0.13+pulso*0.03);
+        ctx.restore();
+
+        // chifres
+        for(const lado of [-1,1]){
+          titaForma([[lado*0.09,-0.38],[lado*0.21,-0.44],[lado*0.23,-0.56],[lado*0.3,-0.42],[lado*0.14,-0.29]],'#d8ccb0');
+        }
+
+        // cabeça afundada entre os ombros
+        titaForma([[-0.14,-0.39],[0,-0.44],[0.14,-0.39],[0.15,-0.24],[0.08,-0.14],[-0.08,-0.14],[-0.15,-0.24]],c.rocha);
+        titaForma([[-0.15,-0.35],[0,-0.29],[0.15,-0.35],[0.14,-0.39],[0,-0.44],[-0.14,-0.39]],c.sombra);
+
+        // olhos, virados para o herói
+        const olhar=player.x+player.size/2<e.x+s/2?-0.012:0.012;
+        for(const lado of [-1,1]){
+          drawGlow('tita'+c.brilho,[],lado*0.065+olhar,-0.275,0.07);
+          ctx.fillStyle=c.brilho;
+          ctx.fillRect(lado*0.065+olhar-0.028,-0.285,0.056,0.022);
+        }
+
+        // boca com presas
+        titaForma([[-0.08,-0.21],[0.08,-0.21],[0.06,-0.16],[-0.06,-0.16]],'#0b0708');
+        ctx.fillStyle='#d8ccb0';
+        for(const x of [-0.06,-0.015,0.035]){
+          ctx.beginPath();
+          ctx.moveTo(x,-0.21);
+          ctx.lineTo(x+0.025,-0.21);
+          ctx.lineTo(x+0.012,-0.175);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // Colosso: o mesmo titã com aura e fragmentos de pedra em órbita
+      function drawMegaMonster(e){
+        const c=TITA_CORES[floorOrder[floorIndex]]||TITA_CORES.padrao;
+        const cx=e.x+e.size/2,cy=e.y+e.size/2,s=e.size;
+
+        ctx.save();
+        ctx.globalAlpha=0.25+Math.sin(e.anim)*0.08;
+        drawGlow('aura'+c.brilho,[[0.3,c.brilho],[1,'rgba(0,0,0,0)']],cx,cy,s*0.85);
+        ctx.restore();
+
+        drawBigMonster(e);
+
+        for(let i=0;i<5;i++){
+          const a=e.anim*0.25+i*Math.PI*2/5;
+          const x=cx+Math.cos(a)*s*0.66,y=cy+Math.sin(a)*s*0.3;
+          ctx.fillStyle=c.luz;
+          ctx.fillRect(x-s*0.025,y-s*0.025,s*0.05,s*0.05);
+        }
+      }
 
       function drawMonsterSprite(e){
         const key=e.spriteId||'m1';
@@ -701,6 +794,7 @@
         ctx.strokeStyle='#8a6a2a';ctx.lineWidth=3;ctx.strokeRect((w-rugW)/2+4,h*0.68+4,rugW-8,rugH-8);
         ctx.fillStyle='#3a3a42';ctx.fillRect(w*0.12,h*0.08,28,h*0.54);ctx.fillRect(w*0.88-28,h*0.08,28,h*0.54);
       }
+
       function drawEchoDialogBg(){
         const w=VW,h=VH;
         ctx.fillStyle='#0a0e16';ctx.fillRect(0,0,w,h);
@@ -1065,16 +1159,16 @@
         {type:'friends',speaker:'Liora',portrait:'liora',text:'...'},
         {type:'friends',speaker:'Lucian',portrait:'lucian',text:'...'},
         {type:'friends',speaker:'Heros',portrait:'heros',text:'Não temos escolha. Adeus, amigos. Obrigado por tudo. Darei minha vida pelo nosso lar. Adeus.'},
-        {type:'friends',speaker:'',portrait:null,text:'Você parte, deixando seus amigos que choram ao ver sua partida, com culpa e dor. Eles se despedem de você.'},
+        {type:'friends',speaker:'',portrait:null,text:'Você parte, deixando para trás seus amigos, que se despedem chorando, tomados pela culpa e pela dor.'},
         {type:'tower',speaker:'',portrait:null,text:'Você chega à torre. A barreira repele monstros, mas não tem efeito em humanos. Você entra sem problemas.'},
         {type:'tower',speaker:'Heros',portrait:'heros',text:'Respirando fundo, com fúria e determinação, Heros lembra da promessa de vingança que fez diante do seu vilarejo destruído. Com o foco renovado, ele avança.'}
       ];
 
       const postTempestasDialogs=[
-        {speaker:'Tempestas',portrait:'tempestas',text:'Vocês... são bem fortes. Trabalham bem em equipe, dá para ver que confiam um no outro. Mas eu quero ver no próximo andar... hahaha. Ignis, o Mestre das Chamas, o braço direito de Vossa Majestade, o rei de todos os monstros e governante supremo da torre. Eu não sou forte como ele. Vocês irão ser derretidos... hahahahaha.'},
+        {speaker:'Tempestas',portrait:'tempestas',text:'Vocês... são bem fortes. Trabalham bem em equipe, dá para ver que confiam um no outro. Mas eu quero ver no próximo andar... hahaha. Ignis, o Mestre das Chamas, o braço direito de Vossa Majestade, o rei de todos os monstros e governante supremo da torre. Eu não sou forte como ele. Vocês serão derretidos... hahahahaha.'},
         {speaker:'',portrait:null,text:'Você dá o golpe final.'},
         {speaker:'Heros',portrait:'heros',text:'Cale-se. Vamos descansar um pouco e avançar.'},
-        {speaker:'Valeria',portrait:'valeria',text:'Temos que bolar um plano, Heros. Essa maldita era bem forte. Duvido que ela estava blefando quando falou do tal Ignis.'},
+        {speaker:'Valeria',portrait:'valeria',text:'Temos que bolar um plano, Heros. Essa maldita era bem forte. Duvido que ela estivesse blefando quando falou do tal Ignis.'},
         {speaker:'Lucian',portrait:'lucian',text:'Até o nome do maldito tem a ver com fogo, não é, Liora?'},
         {speaker:'Liora',portrait:'liora',text:'Hã? É... sim. É latim. Significa fogo, chamas.'},
         {speaker:'Lucian',portrait:'lucian',text:'Só pode ser piada. Você percebe o problema, Heros?'},
@@ -1084,7 +1178,7 @@
         {speaker:'Liora',portrait:'liora',text:'Você está certo. Aliás, trouxemos várias poções e remédios, Heros. O mago ancião providenciou um ótimo estoque.'},
         {speaker:'Lucian',portrait:'lucian',text:'E nem precisamos pagar. Humilde.'},
         {speaker:'Valeria',portrait:'valeria',text:'Estamos tentando salvar o mundo. Acho que é o mínimo. E ele mandou dizer que reuniu alguns guerreiros bem fortes e te mandou um abraço.'},
-        {speaker:'Heros',portrait:'heros',text:'Ótimo. Agora vamos avançar. Se eu cair, não hesitem em recuar. A presença de vocês lá fora será de grande ajuda. Saiam e avisem eles da situação. O selo irá se romper em pouco tempo... já está muito fraco.'},
+        {speaker:'Heros',portrait:'heros',text:'Ótimo. Agora vamos avançar. Se eu cair, não hesitem em recuar. A presença de vocês lá fora será de grande ajuda. Saiam e avisem a todos sobre a situação. O selo irá se romper em pouco tempo... já está muito fraco.'},
         {speaker:'Valeria',portrait:'valeria',text:'Não recuaremos. Nunca mais abandonaremos você, Heros. Se morrermos, morreremos juntos. Quanto mais cedo você aceitar, menos tempo a gente perde.'},
         {speaker:'Lucian',portrait:'lucian',text:'Vai por mim, cara. Nem discute.'},
         {speaker:'Heros',portrait:'heros',text:'Como são teimosos... Certo, amigos. Vamos juntos. Avancem.'}
@@ -1092,15 +1186,15 @@
 
       const ignisDialogs=[
         {speaker:'Ignis',portrait:'ignis',text:'Tempestas foi derrotada... que surpresa desagradável. Darei um fim a vocês, vermes insignificantes.'},
-        {speaker:'',portrait:null,text:'Todos congelam de medo, sentindo a presença esmagadora de Ignis. Mas não era só a presença dele. Havia algo de familiar, de maneira ruim, nas chamas.'},
-        {speaker:'Heros',portrait:'heros',text:'Essas chamas... tem algo de familiar. Tenho um mal pressentimento.'},
+        {speaker:'',portrait:null,text:'Todos congelam de medo, sentindo a presença esmagadora de Ignis. Mas não era só a presença dele. Havia algo de familiar naquelas chamas, e não de um jeito bom.'},
+        {speaker:'Heros',portrait:'heros',text:'Essas chamas... têm algo de familiar. Tenho um mal pressentimento.'},
         {speaker:'Liora',portrait:'liora',text:'Heros... essas... são as chamas que queimaram nosso lar.'},
         {speaker:'Lucian',portrait:'lucian',text:'Não tenho dúvidas... essas chamas são inconfundíveis.'},
         {speaker:'Valeria',portrait:'valeria',text:'Esse desgraçado maldito. Foi ele que destruiu nosso lar e nossas famílias.'},
         {speaker:'Heros',portrait:'heros',text:'Você vai pagar, seu maldito.'},
-        {speaker:'Ignis',portrait:'ignis',text:'Sinto que vocês me odeiam mais do que deveriam. Isso de destruir seu vilarejo... se bem me lembro, aconteceu há um tempo. Vossa Majestade, o rei dos monstros, sentiu uma presença ameaçadora no mundo humano. Ele me mandou ir até o local e destruir tudo que tinha por lá. Você, cavaleiro de capa azul... era você. Eu sinto sua presença. Você é uma ameaça. Eu falhei em minha missão. Você tem a mesma presença daquele cavaleiro maldito de anos atrás. Por isso Vossa Majestade mandou eu me livrar de você. Parece que ganhei outra chance.'},
+        {speaker:'Ignis',portrait:'ignis',text:'Sinto que vocês me odeiam mais do que deveriam. Essa história de destruir seu vilarejo... se bem me lembro, aconteceu há um tempo. Vossa Majestade, o rei dos monstros, sentiu uma presença ameaçadora no mundo humano. Ele me mandou ir até o local e destruir tudo que havia por lá. Você, cavaleiro de capa azul... era você. Eu sinto sua presença. Você é uma ameaça. Eu falhei em minha missão. Você tem a mesma presença daquele cavaleiro maldito de anos atrás. Por isso Vossa Majestade me mandou acabar com você. Parece que ganhei outra chance.'},
         {speaker:'Valeria',portrait:'valeria',text:'Mas do que ele está falando?'},
-        {speaker:'Liora',portrait:'liora',text:'Um segredo escondido há muitos anos. Um que eu procurei saber, mas não tive como provar. Heros é descendente direto do herói da lenda.'},
+        {speaker:'Liora',portrait:'liora',text:'Um segredo escondido há muitos anos. Um que eu tentei investigar, mas não tive como provar. Heros é descendente direto do herói da lenda.'},
         {speaker:'Lucian',portrait:'lucian',text:'Como é que é?'},
         {speaker:'Valeria',portrait:'valeria',text:'Isso é sério? Isso explica tudo.'},
         {speaker:'Liora',portrait:'liora',text:'Isso explica por que Heros sempre foi forte, e como tem tanta habilidade com magia sendo um cavaleiro. O herói também era assim.'},
@@ -1129,14 +1223,14 @@
         {speaker:'Ignis',portrait:'ignis',text:'Aahhh… humano… isso não ficará assim… Darei minha magia ao meu rei para que acabe de uma vez com todos vocês.'},
         {speaker:'',portrait:null,text:'Percebendo que Ignis estava fazendo algo suspeito, você e Valeria avançam com suas espadas e colocam um fim nele. Porém, ao morrer, Ignis se desfaz em chamas e vira uma bola de magia de fogo.'},
         {speaker:'Lucian',portrait:'lucian',text:'Aquilo é a magia dele! Se chegar ao rei, ele ficará mais forte do que já é. Temos que impedir!'},
-        {speaker:'',portrait:null,text:'Eles correm focados atrás da magia de Ignis, que segue em direção ao próximo andar. Conseguem alcançá-la no último instante. Respiram aliviados… mas, quando se dão conta, já estão no último andar. A entrada atrás deles se fecha. E havia um problema maior: depois da batalha intensa com Ignis, ninguém havia descansado. Feridos e cansados, o grupo se vê em um andar assustador, sentindo uma presença que fazia a de Ignis parecer um inseto.'}
+        {speaker:'',portrait:null,text:'Vocês correm atrás da magia de Ignis, que segue em direção ao próximo andar. Conseguem alcançá-la no último instante. Respiram aliviados… mas, quando se dão conta, já estão no último andar. A entrada atrás deles se fecha. E havia um problema maior: depois da batalha intensa com Ignis, ninguém havia descansado. Feridos e cansados, o grupo se vê em um andar assustador, sentindo uma presença que fazia a de Ignis parecer um inseto.'}
       ];
 
         const typhonDialogs=[
-          {speaker:'Typhon',portrait:null,text:'Eu sou Typhon, rei dos monstros. Humanos… pagaram pelas vidas dos meus filhos.'},
+          {speaker:'Typhon',portrait:null,text:'Eu sou Typhon, rei dos monstros. Humanos… pagarão pelas vidas dos meus filhos.'},
           {speaker:'',portrait:null,text:'Todos ficam em silêncio, observando aterrorizados e ainda ofegantes.'},
-          {speaker:'',portrait:null,text:'Typhon concentra a visão em você.'},
-          {speaker:'Typhon',portrait:null,text:'Você? Eu sabia que Ignis tinha falhado em sua missão, mas não esperava que viesse até mim tão cedo. Você tem a mesma presença daquele verme petulante. Parece que eu estava certo em minha hipótese… mas parece mais fraco. Acho que ainda não chegou ao seu potencial máximo.'},
+          {speaker:'',portrait:null,text:'Typhon concentra o olhar em você.'},
+          {speaker:'Typhon',portrait:null,text:'Você? Eu sabia que Ignis tinha falhado em sua missão, mas não esperava que viesse até mim tão cedo. Você tem a mesma presença daquele verme petulante. Parece que eu estava certo em minha hipótese… mas você parece mais fraco. Acho que ainda não chegou ao seu potencial máximo.'},
           {speaker:'Heros',portrait:'heros',text:'Cale-se. Viemos dar um fim a você, e isso é o que vamos fazer. Prepare-se, lagarto de asas.'},
           {speaker:'',portrait:null,text:'Ouvindo o seu grito, seus amigos se recompõem.'},
           {speaker:'Liora',portrait:'liora',text:'Vamos.'},
@@ -1149,8 +1243,8 @@
           {speaker:'Typhon',portrait:null,text:'Humanos insolentes.'},
           {speaker:'',portrait:null,text:'Typhon lança uma magia densa e poderosa que destrói a barreira que seus amigos usavam para se proteger. O impacto é tremendo e eles caem no chão, desacordados, já no limite.'},
           {speaker:'Heros',portrait:'heros',text:'Amigos!'},
-          {speaker:'Typhon',portrait:null,text:'Finalmente eles não atrapalharão mais. Você já está exausto, falso herói. Conseguirá proteger seus amigos queridos?'},
-          {speaker:'Heros',portrait:'heros',text:'Protegerei eles com minha vida, seu maldito. Te desafio a tocar neles. Não permitirei nunca!'},
+          {speaker:'Typhon',portrait:null,text:'Finalmente eles não vão mais atrapalhar. Você já está exausto, falso herói. Conseguirá proteger seus amigos queridos?'},
+          {speaker:'Heros',portrait:'heros',text:'Eu os protegerei com minha vida, seu maldito. Te desafio a tocar neles. Jamais permitirei!'},
           {speaker:'Typhon',portrait:null,text:'Veremos, seu arrogante.'}
         ];
 
@@ -1158,17 +1252,17 @@
         {speaker:'Typhon',portrait:null,text:'Verme imundo, você é muito irritante. Tem a audácia de usar meus ataques contra mim? Como ousa?'},
         {speaker:'',portrait:null,text:'Você fala já cuspindo sangue, exausto e ferido.'},
         {speaker:'Heros',portrait:'heros',text:'Cale-se... ahh. Darei um fim a você, tenha certeza.'},
-        {speaker:'',portrait:null,text:'Typhon, já cansado por levar um dano bem considerável, diz:'},
+        {speaker:'',portrait:null,text:'Typhon, já cansado por ter sofrido um dano bem considerável, diz:'},
         {speaker:'Typhon',portrait:null,text:'Como é arrogante. Não passa de um humano frágil. Já nem consegue se manter em pé.'},
         {speaker:'',portrait:null,text:'Typhon percebe seus amigos acordando.'},
         {speaker:'Typhon',portrait:null,text:'Ora, parece que os pequenos acordaram.'},
         {speaker:'',portrait:null,text:'Lucian acorda com dificuldade, pega todas as poções de cura e de mana que restam e toma tudo.'},
-        {speaker:'Lucian',portrait:'lucian',text:'Heros, eu usarei minha magia de cura em você e nas duas aqui. As poções não me deixaram novo em folha... então será a última coisa que posso fazer. Liora tem as magias melhores que as minhas e você já está no limite, precisa de cura. Depois eu vou apagar de novo, e tomara que eu consiga acordar depois disso tudo.'},
+        {speaker:'Lucian',portrait:'lucian',text:'Heros, eu usarei minha magia de cura em você e nas duas aqui. As poções não me deixaram novo em folha... então será a última coisa que posso fazer. Liora tem magias melhores que as minhas e você já está no limite, precisa de cura. Depois eu vou apagar de novo, e tomara que eu consiga acordar depois disso tudo.'},
         {speaker:'Heros',portrait:'heros',text:'Não faça nada perigoso, idiota. Não use magia demais. Sabe que isso é fatal.'},
         {speaker:'Typhon',portrait:null,text:'Irá se matar pelos seus amigos? Hahahaha, que nobre.'},
         {speaker:'',portrait:null,text:'Lucian, com sua magia de cura subestimada pelo rei dos monstros, cura seus amigos e restaura a mana deles. Apesar de não ser em 100%, seus amigos voltam com tudo, enquanto Lucian cai olhando para você. Nenhuma palavra foi dita, mas você sabia o que aquele olhar dizia: acabe com tudo.'},
         {speaker:'',portrait:null,text:'Você levanta furioso e determinado, e logo atrás levantam Liora e Valeria.'},
-        {speaker:'Heros',portrait:'heros',text:'Liora! Lucian usou suas últimas energias para curar a nós. Erga a barreira com a Valeria e usem as magias de ataque e suporte que conseguirem. Acabaremos com esse maldito agora!'},
+        {speaker:'Heros',portrait:'heros',text:'Liora! Lucian usou suas últimas energias para nos curar. Erga a barreira com a Valeria e usem as magias de ataque e suporte que conseguirem. Acabaremos com esse maldito agora!'},
         {speaker:'Valeria',portrait:'valeria',text:'Heros, meu irmão está bem?'},
         {speaker:'Liora',portrait:'liora',text:'Usei uma magia pra dar um pouco de mana pra ele. Assim ele deve aguentar até sairmos daqui. Temos que acabar com isso rápido.'},
         {speaker:'Valeria',portrait:'valeria',text:'Então é o que faremos. Vá com tudo, Heros!'},
@@ -1192,8 +1286,8 @@
         {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Me ouça com atenção. Não temos tempo. Seus amigos estão em estado grave. Eu não te curei de forma decente para guardar magia.'},
         {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Escute, Heros. Você é nosso novo herói. O antigo herói — seu bisavô e meu antigo amigo — sabia que não seria o suficiente para trazer a paz ao mundo. Então confiou o destino de todos à linhagem dele, esperando o momento certo.'},
         {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Eu sempre estive com seus avós e seus pais. Quando você nasceu, sabíamos que era o escolhido, aquele que traria a paz. Infelizmente não consegui salvar seu vilarejo... mas não deixarei que sofra mais.'},
-        {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Na minha casa, em meu quarto, tem um diário sobre a minha cama. Lá está toda a sua história e as respostas para suas perguntas. Agora não temos tempo.'},
-        {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Não deixarei que sofra mais. Salvarei Lucian com minha magia. Darei toda a minha força vital e magia a ele. Então ele conseguirá curar suas amigas. A magia dele é forte... mais que a minha.'},
+        {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Na minha casa, em meu quarto, há um diário sobre a minha cama. Lá está toda a sua história e as respostas para suas perguntas. Agora não temos tempo.'},
+        {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Salvarei Lucian com minha magia. Darei toda a minha força vital e magia a ele. Então ele conseguirá curar suas amigas. A magia dele é forte... mais que a minha.'},
         {speaker:'Heros',portrait:'heros',text:'Espere, mago ancião... se fizer isso...'},
         {speaker:'Mago Ancião',portrait:'mago-anciao',text:'Não se preocupe, Heros. Já não tenho mais muito tempo de vida. Sou bem mais velho do que pareço. Agora adeus, meu rapaz. Se cuide, nossa nova lenda. Obrigado por tudo.'},
         {speaker:'Mago Ancião',portrait:'mago-anciao',text:'E adeus... de novo eu digo: foi uma honra acompanhar o crescimento do maior herói que já tivemos. A humanidade te espera lá fora. Vá.'},
@@ -1206,7 +1300,7 @@
         {speaker:'',portrait:null,text:'Depois de muito tempo comemorando e sendo exaltados, você e seus amigos vão à casa do mago ancião. Você pega o diário que ele havia falado.'},
         {speaker:'',portrait:null,text:'Enquanto sobem uma colina com uma paisagem linda e aconchegante, você lê o diário junto de seus amigos. Inúmeras informações. Vocês se sentem ainda mais gratos ao mago ancião.'},
         {speaker:'',portrait:null,text:'Quando chegam ao lugar desejado, com a linda vista, fazem uma lápide em memória ao salvador de vocês. Depois de agradecer e prestar as homenagens, caminham de volta para a cidade... rindo e juntos.'},
-        {speaker:'',portrait:null,text:'Os nomes de todos foram escritos nos livros. Estátuas foram feitas sobre vocês. Todos agradeceram pela tão esperada paz.'},
+        {speaker:'',portrait:null,text:'Os nomes de todos foram escritos nos livros. Estátuas foram feitas em homenagem a vocês. Todos agradeceram pela tão esperada paz.'},
         {speaker:'',portrait:null,text:'E nos livros de história estava o seu nome.'},
         {speaker:'',portrait:null,text:'Você, a nova lenda.'}
       ];
@@ -1226,15 +1320,15 @@
         {speaker:'Valeria',portrait:'valeria',text:'Liora e meu irmão estão certos. Nunca mais você ficará sozinho. Iremos juntos. Você é o mais forte, e sempre vai ser. Eu também consigo usar magia. Não sou forte igual a você, então ficarei na retaguarda com Liora e Lucian, te dando suporte para não te atrapalhar.'},
         {speaker:'Heros',portrait:'heros',text:'Amigos, por favor não se culpem. Vocês não fizeram nada de errado. Vocês são teimosos, então sei que não adianta discutir. Vamos juntos, amigos. Vingaremos nosso lar.'},
         {speaker:'Liora',portrait:'liora',text:'Sim, Heros.'},
-        {speaker:'Lucian',portrait:'lucian',text:'Vamo com tudo.'},
+        {speaker:'Lucian',portrait:'lucian',text:'Vamos com tudo.'},
         {speaker:'Valeria',portrait:'valeria',text:'Daremos um fim a esses vermes imundos. Juntos.'},
         {speaker:'',portrait:null,text:'Com lágrimas de felicidade, seus amigos respondem. Pela primeira vez em dias, você não está sozinho.'}
       ];
 
       const tempestasDialogs=[
-        {speaker:'',portrait:null,text:'Depois de entrar no andar, eles encontram uma elfa assustadora e com uma presença pesada.'},
+        {speaker:'',portrait:null,text:'Depois de entrar no andar, vocês encontram uma elfa assustadora e com uma presença pesada.'},
         {speaker:'Tempestas',portrait:'tempestas',text:'Vejo que tem intrusos na torre... que surpresa. Meu nome é Tempestas, e vocês, pequenos insignificantes, não passarão por mim.'},
-        {speaker:'',portrait:null,text:'Todos ficam confusos e sentem a presença pesada.'},
+        {speaker:'',portrait:null,text:'Todos ficam confusos diante daquela presença.'},
         {speaker:'Liora',portrait:'liora',text:'Ela fala nossa língua? Como?'},
         {speaker:'Tempestas',portrait:'tempestas',text:'Eu sou um monstro de elite, pequena. Consegui aprender umas palavras devorando uns humanos.'},
         {speaker:'Valeria',portrait:'valeria',text:'Essa maldita...'},
@@ -1255,7 +1349,7 @@
         else if(d.type==='tower')gameState='tower';
       }
 
-     function startGameplay(){
+      function startGameplay(){
         gameState='playing';isPaused=false;floorIndex=0;
         killsNeeded=20;kills=0;totalKills=0;enemySpeed=0.55;
         swordDmg=1;fireDmg=1;tripleFire=false;scaleAfter80=0;
@@ -1279,7 +1373,19 @@
         setupFloorSpawn();
       }
 
+      // Zera o que sobrou de uma luta anterior (morte no interlúdio, carregar ou novo jogo)
+      function resetEstadoChefe(){
+        interludeState=0;interludeDone=false;interludeTimer=0;
+        interludeWarns=[];interludeCharge=0;interludeBanner=0;
+        interludeBars=0;interludeFlash=0;interludeRipples=[];
+        dragonPhase=1;friendsDown=false;phase2Shot=null;
+        dragonMode='both';dragonWind=0;dragonWindTimer=0;
+        dragonStun=0;dragonGrab=0;
+        canvas.style.transform='';
+      }
+
       function setupFloorSpawn(){
+        resetEstadoChefe();
         const f=currentFloorData();
         enemies=[];fireballs=[];enemyShots=[];particles=[];kills=0;flameParticles=[];
         boss=null;bossProjectiles=[];groundMarks=[];fireTrails=[];fireClones=[];lavaZones=[];ringFire=null;
@@ -1998,7 +2104,7 @@
         }
       }
 
-     function updateDragon(){
+      function updateDragon(){
         if(!boss||boss.kind!=='dragon'||boss.hp<=0)return;
         boss.anim++;
         // a janela de rebate agora expira (antes nunca diminuía no Typhon)
@@ -2239,6 +2345,9 @@
         if(lioraBalloon){lioraBalloon.timer--;if(lioraBalloon.timer<=0)lioraBalloon=null}
         if(valeriaBalloon){valeriaBalloon.timer--;if(valeriaBalloon.timer<=0)valeriaBalloon=null}
       }
+
+      // Dano de todo tiro de inimigo comum (o "damage" do inimigo vale só para o contato)
+      const DANO_TIRO_INIMIGO=15;
 
       function spawnOneEnemy(){
         const f=currentFloorData();
@@ -2835,6 +2944,7 @@
       function togglePause(){if(gameState!=='playing')return;isPaused=!isPaused;if(isPaused)setupPauseButtons()}
 
       function hitButton(mx,my,btn){return btn&&mx>=btn.x&&mx<=btn.x+btn.w&&my>=btn.y&&my<=btn.y+btn.h}
+
       function onAdvance(){
         if(['present_heros','story','meeting','friends','tower'].includes(gameState)){advanceDialog();return}
 
@@ -2944,11 +3054,35 @@
       window.addEventListener('keydown',e=>{
         keys[e.code]=true;
 
+        // tecla segurada não pula vários diálogos nem pisca a pausa
+        if(e.repeat){if(e.code==='Space')e.preventDefault();return}
+
         if(e.code==='Space'){e.preventDefault();if(gameState==='playing')togglePause();else if(gameState==='floor_transition')applyNextFloor();else if(gameState!=='floor_clear'&&gameState!=='menu')onAdvance()}
         if(e.code==='Enter'||e.code==='KeyZ'){if(gameState==='floor_transition')applyNextFloor();else if(gameState!=='floor_clear'&&gameState!=='menu')onAdvance()}
       });
 
       window.addEventListener('keyup',e=>keys[e.code]=false);
+
+      // Saiu da janela: solta os controles (nada fica "preso") e pausa o combate
+      function pausarAoSair(){
+        for(const k in keys)keys[k]=false;
+        mouse.left=false;mouse.right=false;
+        resetJoy();
+        if(gameState==='playing'&&!isPaused)togglePause();
+      }
+
+      window.addEventListener('blur',pausarAoSair);
+
+      // Aba ou app em segundo plano: também silencia a música e retoma ao voltar
+      document.addEventListener('visibilitychange',()=>{
+        if(document.hidden){
+          pausarAoSair();
+          if(bgm)bgm.pause();
+          if(sfxFire)sfxFire.pause();
+        }else if(bgm&&currentBgmKey){
+          bgm.play().catch(()=>{});
+        }
+      });
 
      canvas.addEventListener('mousedown',e=>{
         e.preventDefault();
@@ -2974,10 +3108,12 @@
 
       // reposiciona o botão no centro real (CSS usa 27px) ao soltar o dedo
       function endJoy(e){for(let t of e.changedTouches)if(t.identifier===joyTouchId){joyActive=false;joyTouchId=null;joyDX=0;joyDY=0;joyKnob.style.top='27px';joyKnob.style.left='27px';break}}
+
       joyZone.addEventListener('touchend',e=>{e.preventDefault();e.stopPropagation();endJoy(e)},{passive:false});
       joyZone.addEventListener('touchcancel',e=>{e.preventDefault();endJoy(e)},{passive:false});
 
       function handleJoy(touch){const rect=joyZone.getBoundingClientRect();const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;let dx=touch.clientX-cx,dy=touch.clientY-cy;const dist=Math.sqrt(dx*dx+dy*dy),maxD=38;if(dist>maxD){dx=dx/dist*maxD;dy=dy/dist*maxD}joyKnob.style.left=(27+dx)+'px';joyKnob.style.top=(27+dy)+'px';joyDX=dx/maxD;joyDY=dy/maxD}
+
       document.getElementById('fireBtn').addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(gameState==='playing'&&!isPaused)createFireball()},{passive:false});
       document.getElementById('pauseBtn').addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(gameState==='playing')togglePause()},{passive:false});
       canvas.addEventListener('touchstart',e=>{
@@ -3260,6 +3396,7 @@
       function updateBossProjectiles(){
         for(let i=bossProjectiles.length-1;i>=0;i--){
           const p=bossProjectiles[i];
+          if(!p)continue; // uma troca de fase pode esvaziar a lista durante o loop
           if(p.type==='homing'&&!p.hit){
             const tx=player.x+player.size/2,ty=player.y+player.size/2;
             const ang=Math.atan2(ty-p.y,tx-p.x);
@@ -3453,6 +3590,7 @@
         ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillText(nome,actor.x+1,actor.y-4);
         ctx.fillStyle='#e8d5a3';ctx.fillText(nome,actor.x,actor.y-5);
       }
+
       function drawHerosLying(){
         const hs=44;
         if(sprites['parado_baixo_spritesheet']){ctx.save();ctx.translate(player.x+hs/2,player.y+hs/2);ctx.rotate(Math.PI/2);ctx.drawImage(sprites['parado_baixo_spritesheet'],0,0,64,64,-hs/2,-hs/2,hs,hs);ctx.restore()}
@@ -3608,7 +3746,7 @@
         });
         for(let i=enemyShots.length-1;i>=0;i--){
           const s=enemyShots[i];s.x+=s.vx;s.y+=s.vy;s.life--;
-          if(player.invincible<=0&&Math.hypot(s.x-(player.x+player.size/2),s.y-(player.y+player.size/2))<player.size/2+s.size){player.hp-=15;player.invincible=40;s.life=0;if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}}
+          if(player.invincible<=0&&Math.hypot(s.x-(player.x+player.size/2),s.y-(player.y+player.size/2))<player.size/2+s.size){player.hp-=DANO_TIRO_INIMIGO;player.invincible=40;s.life=0;if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}}
           if(s.life<=0||s.x<-50||s.x>VW+50||s.y<-50||s.y>VH+50)enemyShots.splice(i,1);
         }
         for(let i=fireballs.length-1;i>=0;i--){
@@ -3947,15 +4085,15 @@
 
           if(gameState==='post10'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);if(post10Step===0)drawDialogBox('Heros','Os monstros ficam mais fortes a cada andar. Já estou há algumas horas aqui dentro. Vou descansar mais um pouco e avançar.','heros');else if(post10Step===1){ctx.fillStyle='#e8d5a3';ctx.font='bold 28px Georgia,serif';ctx.textAlign='center';ctx.fillText('A cada andar você fica mais forte e habilidoso.',w/2,h/2)}else{ctx.fillStyle='#e8d5a3';ctx.font='bold 32px Georgia,serif';ctx.textAlign='center';ctx.fillText('Andar limpo',w/2,h/2-20);ctx.font='20px Georgia,serif';ctx.fillStyle='#fff';ctx.fillText('Você descansa um pouco e avança.',w/2,h/2+25)}return}
 
-          if(gameState==='post50'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já estou quase dois dias aqui. Está ficando muito difícil. Tenho que descansar mais tempo antes de subir um andar. Já sofri alguns ferimentos. Por sorte, quando limpo um andar ele fica vazio, então consigo dormir, comer e descansar. Nos últimos andares eu tive que usar mais estratégia. Sei que vai piorar. Vou descansar mais, fazer uns curativos e avançar. Não posso parar. E não vou.','heros');return}
+          if(gameState==='post50'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já estou aqui há quase dois dias. Está ficando muito difícil. Tenho que descansar mais tempo antes de subir um andar. Já sofri alguns ferimentos. Por sorte, quando limpo um andar ele fica vazio, então consigo dormir, comer e descansar. Nos últimos andares eu tive que usar mais estratégia. Sei que vai piorar. Vou descansar mais, fazer uns curativos e avançar. Não posso parar. E não vou.','heros');return}
 
           if(gameState==='post60'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Consigo sentir que estou mais forte. Vou avançar.','heros');return}
 
-          if(gameState==='post80'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já perdi as contas dos andares, mas sei que estou perto. Já quase quatro dias aqui. Dormir já não está sendo mais suficiente. Já estou ficando exausto. Os monstros são muito fortes. Não irei me render para esses vermes malditos. Vou ter que começar a descansar por mais tempo.','heros');return}
+          if(gameState==='post80'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já perdi as contas dos andares, mas sei que estou perto. Já são quase quatro dias aqui. Dormir já não é mais suficiente. Já estou ficando exausto. Os monstros são muito fortes. Não irei me render a esses vermes malditos. Vou ter que começar a descansar por mais tempo.','heros');return}
 
-          if(gameState==='post93'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já não estou mais aguentando. Meus remédios e poções já estão acabando, minha comida também. Já estou exausto. Estou uns 6 dias aqui, eu acho. Tive que começar a descansar mais. Os monstros estão em um nível absurdo. Tenho que me livrar deles ou a humanidade já era. Pelo meu lar, pelos meus amigos queridos, darei um fim a esses vermes.','heros');return}
+          if(gameState==='post93'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawDialogBox('Heros','Já não estou mais aguentando. Meus remédios e poções já estão acabando, minha comida também. Já estou exausto. Estou aqui há uns seis dias, eu acho. Tive que começar a descansar mais. Os monstros estão em um nível absurdo. Tenho que me livrar deles ou a humanidade já era. Pelo meu lar, pelos meus amigos queridos, darei um fim a esses vermes.','heros');return}
 
-          if(gameState==='post96'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);if(post96Step===0)drawDialogBox('Heros','Droga... já estou sem forças e muito ferido. Esse último andar exigiu demais. Tenho que continuar... vou descansar um pouco...','heros');else drawDialogBox('','Você desmaia antes de terminar a frase. Ferido e exausto, você já tinha dado tudo de si há muito tempo. Normalmente seria impossível uma pessoa sozinha chegar até esse andar. Você acorda exausto, sentindo o selo da torre já se romper, junta forças e parte ao próximo andar.',null);return}
+          if(gameState==='post96'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);if(post96Step===0)drawDialogBox('Heros','Droga... já estou sem forças e muito ferido. Esse último andar exigiu demais. Tenho que continuar... vou descansar um pouco...','heros');else drawDialogBox('','Você desmaia antes de terminar a frase. Ferido e exausto, você já tinha dado tudo de si há muito tempo. Normalmente seria impossível uma pessoa sozinha chegar até esse andar. Você acorda exausto, sentindo que o selo da torre já começa a se romper, junta forças e parte para o próximo andar.',null);return}
 
           if(gameState==='rescue'){drawRescueScene();return}
 
@@ -4037,7 +4175,7 @@
               ctx.fillRect(barX,barY,barW*(boss.hp/boss.maxHp),16);
               ctx.strokeStyle=boss.kind==='dragon'?'#ff6680':boss.kind==='ignis'?'#ffaa60':'#e0c0ff';ctx.lineWidth=1;ctx.strokeRect(barX,barY,barW,16);
               ctx.fillStyle=boss.kind==='dragon'?'#ff8899':boss.kind==='ignis'?'#ffcc88':'#c9a0ff';ctx.font='bold 13px Georgia,serif';ctx.textAlign='center';
-              ctx.fillText(boss.kind==='dragon'?'Rei Dragão':boss.kind==='ignis'?'Ignis':'Tempestas',w/2,barY+30);
+              ctx.fillText(boss.kind==='dragon'?'Typhon':boss.kind==='ignis'?'Ignis':'Tempestas',w/2,barY+30);
               ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
               ctx.fillText(`${Math.ceil(boss.hp)}/${boss.maxHp}`,w/2,barY+8);
               ctx.textBaseline='alphabetic';
@@ -4086,7 +4224,7 @@
               drawInterludeOver(); // cúpula, ondas, clarão, barras e avisos do interlúdio
               // HP bar
               ctx.fillStyle='#222';ctx.fillRect(20,18,190,22);
-              ctx.fillStyle=player.hp>4?'#22cc44':'#ff3333';ctx.fillRect(20,18,(player.hp/player.maxHp)*190,22);
+              ctx.fillStyle=player.hp/player.maxHp>0.35?'#22cc44':'#ff3333';ctx.fillRect(20,18,(player.hp/player.maxHp)*190,22);
               ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(20,18,190,22);
               ctx.fillStyle='#fff';ctx.font='14px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
               ctx.fillText(`HP: ${Math.ceil(player.hp)}/${player.maxHp}`,20+95,18+11);
@@ -4177,6 +4315,7 @@
           console.error('Erro no loop do jogo:',err);
         }
       }
+
       // tela de carregamento enquanto imagens e sons são preparados
       ctx.fillStyle='#000';
       ctx.fillRect(0,0,VW,VH);
@@ -4194,6 +4333,7 @@
        // === libera áudio no 1º toque (mobile) ===
       (function(){
         const once=()=>{
+          if(!audioPronto)return; // ainda carregando: espera o próximo toque
           unlockAudio();
           window.removeEventListener('touchstart',once,true);
           window.removeEventListener('mousedown',once,true);
