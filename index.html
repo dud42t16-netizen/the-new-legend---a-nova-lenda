@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>The New Legend</title>
+<!-- aberto pelo ícone da tela de início, o jogo roda sem a barra do navegador (único jeito no iPhone) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 
   *{margin:0;padding:0;box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -4330,7 +4334,25 @@
         gameLoop();
       });
 
-       // === libera áudio no 1º toque (mobile) ===
+       // === TELA CHEIA no celular: esconde a barra do navegador quando o jogo começa ===
+      // Android e iPad aceitam; o iPhone não tem essa função (lá, use "Adicionar à Tela de Início")
+      function entrarTelaCheia(){
+        if(!isMobile||gameState==='title'||gameState==='menu')return; // só depois de começar
+        if(document.fullscreenElement||document.webkitFullscreenElement)return; // já está
+        const el=document.documentElement;
+        const pedir=el.requestFullscreen||el.webkitRequestFullscreen;
+        if(!pedir)return;
+        try{
+          const p=pedir.call(el,{navigationUI:'hide'});
+          if(p&&p.catch)p.catch(()=>{}); // recusado: o jogo segue normal
+        }catch(e){}
+      }
+
+      // O navegador só aceita o pedido quando o dedo SAI da tela (touchend).
+      // Se o jogador sair da tela cheia, o próximo toque coloca de volta.
+      window.addEventListener('touchend',entrarTelaCheia,true);
+
+      // === libera áudio no 1º toque (mobile) ===
       (function(){
         const once=()=>{
           if(!audioPronto)return; // ainda carregando: espera o próximo toque
