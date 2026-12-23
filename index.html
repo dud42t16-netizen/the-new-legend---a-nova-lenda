@@ -545,6 +545,7 @@
 
       // MODO DE TESTE: mude para true para ter o botão "Pular Andar"
       const DEBUG=false;
+      const skipPai=skipBtn.parentNode; // guarda o lugar para devolver o botão depois
       if(!DEBUG)skipBtn.remove();
 
       // Solta o joystick à força (usado quando os controles somem, ex.: pausa ou morte)
@@ -1142,12 +1143,27 @@
         ];
       }
 
+      // Senha do "Skip Floor". Atenção: quem abrir o código-fonte consegue ler
+      const SENHA_SKIP='2005';
+
+      // Com a senha certa, o botão "Pular Andar" volta até a página ser recarregada
+      function liberarSkip(){
+        if(skipBtn.isConnected){alert('O botão "Pular Andar" já está liberado.');return}
+        const senha=prompt('Digite a senha:');
+        if(senha===null)return; // cancelou
+        if(senha.trim()!==SENHA_SKIP){alert('Senha incorreta.');return}
+        skipPai.appendChild(skipBtn);
+        isPaused=false; // volta ao jogo já com o botão na tela
+      }
+
       function setupPauseButtons(){
         const cx=VW/2,cy=VH/2;
         pauseButtons=[
           {text:'Continuar',x:cx-130,y:cy-30,w:260,h:46,action:()=>{isPaused=false}},
           {text:'Salvar Jogo',x:cx-130,y:cy+30,w:260,h:46,action:()=>{saveGame()}},
-          {text:'Menu Principal',x:cx-130,y:cy+90,w:260,h:46,action:()=>{isPaused=false;gameState='menu';ajustarZoom(MOBILE_ZOOM);setupMenuButtons();skipBtn.style.display='none'}}
+          {text:'Menu Principal',x:cx-130,y:cy+90,w:260,h:46,action:()=>{isPaused=false;gameState='menu';ajustarZoom(MOBILE_ZOOM);setupMenuButtons();skipBtn.style.display='none'}},
+          // o atraso deixa o toque terminar antes de abrir a caixa de senha
+          {text:'Skip Floor',x:cx-130,y:cy+150,w:260,h:46,action:()=>{setTimeout(liberarSkip,100)}}
         ];
       }
 
