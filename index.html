@@ -21,11 +21,11 @@
   /* joystick um pouco mais para cima e para a direita (antes 18px / 16px) */
   #joystickZone{position:absolute;bottom:calc(34px + env(safe-area-inset-bottom,0px));left:calc(34px + env(safe-area-inset-left,0px));width:100px;height:100px;pointer-events:auto}
 
-  #joystickBase{width:100px;height:100px;background:rgba(255,255,255,0.11);border:2px solid rgba(255,255,255,0.22);border-radius:50%;position:absolute}
+  #joystickBase{width:100px;height:100px;background:rgba(255,255,255,0.07);border:2px solid rgba(255,255,255,0.14);border-radius:50%;position:absolute}
 
-  #joystickKnob{width:46px;height:46px;background:rgba(255,255,255,0.32);border-radius:50%;position:absolute;top:27px;left:27px}
+  #joystickKnob{width:46px;height:46px;background:rgba(255,255,255,0.2);border-radius:50%;position:absolute;top:27px;left:27px}
 
-  #fireBtn{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));right:calc(16px + env(safe-area-inset-right,0px));width:64px;height:64px;background:rgba(255,80,0,0.32);border:2px solid rgba(255,150,50,0.55);border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#ffcc88;font-size:12px;font-weight:bold}
+  #fireBtn{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));right:calc(16px + env(safe-area-inset-right,0px));width:64px;height:64px;background:rgba(255,80,0,0.2);border:2px solid rgba(255,150,50,0.35);border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:rgba(255,204,136,0.75);font-size:12px;font-weight:bold}
 
   /* pause mais visível: 46px, fundo mais escuro e borda quase branca */
   #pauseBtn{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:46px;height:46px;background:rgba(0,0,0,0.65);border:2px solid rgba(255,255,255,0.85);border-radius:10px;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:white;font-size:18px;z-index:20}
@@ -75,6 +75,8 @@
       // Tamanho LÓGICO do jogo (px CSS): o jogo desenha em cima dele em qualquer aparelho
       // Zoom do mobile: 1 = tamanho cheio; menor = tudo aparece menor (0.7 mais longe, 0.9 mais perto)
       const MOBILE_ZOOM=0.8;
+      const ZOOM_TYPHON=0.68; // luta final no celular: câmera mais afastada
+      let zoomAtual=MOBILE_ZOOM;
       let VW=0,VH=0;
 
       function resizeCanvas(){
@@ -85,8 +87,8 @@
         // resolução interna limitada (mobile 1.5x, PC 2x): nítido e bem mais leve que 3x
         const scale=Math.min(window.devicePixelRatio||1,isMobile?1.5:2);
 
-        VW=Math.floor(vw/(isMobile?MOBILE_ZOOM:1)); // mundo lógico maior = tudo menor na tela
-        VH=Math.floor(vh/(isMobile?MOBILE_ZOOM:1));
+        VW=Math.floor(vw/(isMobile?zoomAtual:1)); // mundo lógico maior = tudo menor na tela
+        VH=Math.floor(vh/(isMobile?zoomAtual:1));
         canvas.width=Math.floor(vw*scale);
         canvas.height=Math.floor(vh*scale);
         canvas.style.width=vw+'px';
@@ -99,6 +101,13 @@
 
         // só reposiciona depois da 1ª vez (rotação da tela, barra do navegador)
         if(oldW)relayoutAfterResize(oldH);
+      }
+
+      // Troca o zoom no celular (no PC não muda nada)
+      function ajustarZoom(zoom){
+        if(!isMobile||zoomAtual===zoom)return;
+        zoomAtual=zoom;
+        resizeCanvas();
       }
 
       // Reposiciona o que depende do tamanho da tela
@@ -998,12 +1007,15 @@
         return lines;
       }
 
+      // Ajuste de tamanho por retrato (1 = padrão). A arte da Liora aparece menor que as outras
+      const ESCALA_RETRATO={liora:1.15};
+
       function drawDialogBox(speaker,text,portraitKey){
         const w=VW,h=VH;
         if(portraitKey&&portraits[portraitKey]){
           const img=portraits[portraitKey];
           const maxH=Math.min(h*0.42,300);
-          const scale=maxH/img.height;
+          const scale=maxH/img.height*(ESCALA_RETRATO[portraitKey]||1);
           ctx.drawImage(img,(w-img.width*scale)/2,h*0.04,img.width*scale,img.height*scale);
         }
         // PC: caixa estreita e centralizada (linhas mais curtas, leitura fácil); mobile: largura total
@@ -1017,7 +1029,7 @@
         const maxWidth=boxW-28;
         const startY=boxY+(speaker?48:30);
         const limitY=boxY+boxH-16;
-        let fontSize=isMobile?17:16,lines=[]; // PC começa em 16px (confortável); reduz só se faltar espaço
+        let fontSize=isMobile?Math.round(17*MOBILE_ZOOM/zoomAtual):16,lines=[]; // PC começa em 16px (confortável); reduz só se faltar espaço
 
         for(;fontSize>=9;fontSize--){
           ctx.font=fontSize+'px Georgia,serif';
@@ -1102,6 +1114,14 @@
           ctx.fillStyle='#e8d5a3';ctx.fillText(nome,a.x,a.y-6);
         });
 
+        // amigos desacordados não falam: só a fala do Heros na introdução da fase 2
+        if(friendsDown){
+          if(gameState==='phase2_intro'&&lioraBalloon&&lioraBalloon.timer>0){
+            drawSpeechBalloon(player.x+player.size/2,player.y-10,lioraBalloon.text,'#e8d5a3');
+          }
+          return;
+        }
+
         if(lucianBalloon&&lucianBalloon.timer>0){const luc=partyAllies.find(a=>a.key==='lucian');if(luc)drawSpeechBalloon(luc.x,luc.y-8,lucianBalloon.text,'#7ec8ff')}
         if(lioraBalloon&&lioraBalloon.timer>0){
           // balão do Heros no intro usa lioraBalloon no centro
@@ -1127,7 +1147,7 @@
         pauseButtons=[
           {text:'Continuar',x:cx-130,y:cy-30,w:260,h:46,action:()=>{isPaused=false}},
           {text:'Salvar Jogo',x:cx-130,y:cy+30,w:260,h:46,action:()=>{saveGame()}},
-          {text:'Menu Principal',x:cx-130,y:cy+90,w:260,h:46,action:()=>{isPaused=false;gameState='menu';setupMenuButtons();skipBtn.style.display='none'}}
+          {text:'Menu Principal',x:cx-130,y:cy+90,w:260,h:46,action:()=>{isPaused=false;gameState='menu';ajustarZoom(MOBILE_ZOOM);setupMenuButtons();skipBtn.style.display='none'}}
         ];
       }
 
@@ -1306,7 +1326,7 @@
         {speaker:'',portrait:null,text:'Quando chegam ao lugar desejado, com a linda vista, fazem uma lápide em memória ao salvador de vocês. Depois de agradecer e prestar as homenagens, caminham de volta para a cidade... rindo e juntos.'},
         {speaker:'',portrait:null,text:'Os nomes de todos foram escritos nos livros. Estátuas foram feitas em homenagem a vocês. Todos agradeceram pela tão esperada paz.'},
         {speaker:'',portrait:null,text:'E nos livros de história estava o seu nome.'},
-        {speaker:'',portrait:null,text:'Você, a nova lenda.'}
+        {speaker:'',portrait:null,text:'Heros, a nova lenda.'}
       ];
 
       const rescueDialogs=[
@@ -1384,12 +1404,13 @@
         interludeBars=0;interludeFlash=0;interludeRipples=[];
         dragonPhase=1;friendsDown=false;phase2Shot=null;
         dragonMode='both';dragonWind=0;dragonWindTimer=0;
-        dragonStun=0;dragonGrab=0;
+        dragonStun=0;dragonGrab=0;desvioFinalFeito=false;
         canvas.style.transform='';
       }
 
       function setupFloorSpawn(){
         resetEstadoChefe();
+        ajustarZoom(MOBILE_ZOOM);
         const f=currentFloorData();
         enemies=[];fireballs=[];enemyShots=[];particles=[];kills=0;flameParticles=[];
         boss=null;bossProjectiles=[];groundMarks=[];fireTrails=[];fireClones=[];lavaZones=[];ringFire=null;
@@ -1408,7 +1429,8 @@
         else if(f.type==='mage'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=3}
         else if(f.type==='scale'){totalToSpawn=f.count||22;killsNeeded=totalToSpawn;maxConcurrent=5}
         else if(f.type==='shadow'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=5}
-        else if(f.type==='guardian'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=6}
+        else if(f.type==='guardian'){totalToSpawn=isMobile?35:f.count; // andar 70: 35 no celular, 50 no PC
+          killsNeeded=totalToSpawn;maxConcurrent=6}
         else if(f.type==='mega'){totalToSpawn=f.count;killsNeeded=f.count;maxConcurrent=1}
         else if(f.type==='mix90'){mixSpawnState={meleeLeft:10,shooterLeft:3};totalToSpawn=13;killsNeeded=13;maxConcurrent=4}
         else if(f.type==='mix96'){mixSpawnState={meleeLeft:15,shooterLeft:6};totalToSpawn=21;killsNeeded=21;maxConcurrent=7}
@@ -1430,6 +1452,13 @@
         for(let i=0;i<initial;i++){spawnOneEnemy();spawnQueue--}
       }
 
+      // Tempestas no celular: 15% a menos de vida e de dano
+      const FATOR_TEMPESTAS=isMobile?0.85:1;
+
+      function danoTempestas(valor){
+        return Math.round(valor*FATOR_TEMPESTAS);
+      }
+
       function startTempestasBattle(){
 
         gameState='playing';skipBtn.style.display='block'; // botão de pular andar ATIVO (para testes)
@@ -1439,7 +1468,7 @@
         const maxH=Math.min(VH*0.22,120);
         const img=tempestasSp;const dw=img?img.width*(maxH/img.height):80;
 
-        boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:670,maxHp:670,shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
+        boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:Math.round(670*FATOR_TEMPESTAS),maxHp:Math.round(670*FATOR_TEMPESTAS),shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
         bossProjectiles=[];groundMarks=[];allyShootTimer=600;openingDone=true;openingWait=0;
         lucianBalloon=null;lioraBalloon=null;valeriaBalloon=null;
         // phase 2 + openingDone: ataca desde o início do andar (sem esperar o jogador)
@@ -1477,10 +1506,15 @@
         setupPartyAllies();
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=VW/2-player.size/2;player.y=VH*0.62;player.invincible=40;
-        const maxH=Math.min(VH*0.48,320);
+        ajustarZoom(ZOOM_TYPHON); // antes de medir a tela
+        const maxH=isMobile?Math.min(VH*0.4,260):Math.min(VH*0.48,320);
         const img=typhonSp;
-        const dw=img?img.width*(maxH/img.height):Math.min(VW*0.5,280);
-        const dh=maxH;
+        let dw=img?img.width*(maxH/img.height):Math.min(VW*0.5,280);
+        let dh=maxH;
+
+        // celular em pé: o Typhon nunca passa de 60% da largura
+        if(isMobile&&dw>VW*0.6){dh*=VW*0.6/dw;dw=VW*0.6}
+
         boss={
           x:(VW-dw)/2,y:18,w:dw,h:dh,
           hp:6100,maxHp:6100,anim:0,kind:'dragon',phase:1,
@@ -1542,6 +1576,7 @@
         if(!boss||dragonPhase!==1)return;
         boss.hp=dragonPhaseThreshold;
         dragonPhase=2;
+        dragonStun=0; // golpe rebatido não deixa o atordoamento para a próxima cena
         phase2Shot=null;
         dragonWind=0;dragonWindTimer=0;dragonGrab=0;reflectWindow=0;
         dragonMode='both'; // nas fases 2 e 3 não existe mais "só espada / só magia"
@@ -1568,6 +1603,7 @@
         friendsDown=false;
         phase2Shot=null;
         particles=[];
+        interludeState=0;desvioFinalFeito=false;interludeWarns=[];interludeCharge=0;
         bossProjectiles=[];
         floorCracks=[];
         dragonWind=0;
@@ -1619,6 +1655,7 @@
       let interludeState=0;     // 0 inativo | 1 desvio | 2 herói anda ao centro | 3 carga | 4 golpe | 5 fala
       let interludeDone=false;  // só acontece uma vez por tentativa
       let interludeTimer=0;     // ticks dentro do estado atual
+      let desvioFinalFeito=false; // desvio da fase 3: só uma vez por tentativa
       let interludeHp=0;        // vida do Typhon congelada durante o interlúdio
       let interludeWarns=[];    // avisos no chão (colunas de meteoros)
       let interludeCharge=0;    // carga na boca antes de cada leque
@@ -1697,6 +1734,71 @@
         });
       }
 
+      // ===== DESVIO DA FASE 3 (metade da vida) =====
+      // Usa o mesmo estado 1 do interlúdio: o herói não ataca e o Typhon não perde vida
+      function startDesvioFinal(){
+        startInterlude();
+        desvioFinalFeito=true;
+        lucianBalloon=null;
+      }
+
+      // Brasa lançada em um ponto, com ângulo e velocidade
+      function brasaFinal(x,y,ang,vel){
+        bossProjectiles.push({type:'ember',x,y,vx:Math.cos(ang)*vel,vy:Math.sin(ang)*vel,size:10,life:420,dmg:14});
+      }
+
+      // Quatro ataques diferentes dos da fase 1
+      function updateDesvioFinal(t){
+        const m=dragonMouth();
+
+        // 1) espiral: um jato duplo varre a tela de um lado ao outro
+        if(t>=60&&t<300&&t%7===0){
+          const a=Math.PI/2+Math.sin((t-60)/38)*1.2;
+          brasaFinal(m.x,m.y,a,3);
+          brasaFinal(m.x,m.y,a+0.55,3);
+        }
+
+        // 2) muralhas de meteoros com uma única passagem
+        if(t>=350&&t<600&&(t-350)%80===0){
+          const vao=Math.max(80,Math.min(VW-80,player.x+player.size/2+(Math.random()-0.5)*260));
+          for(let x=25;x<VW;x+=50){
+            if(Math.abs(x-vao)<75)continue; // a passagem
+            bossProjectiles.push({type:'meteor',x,y:-30,vx:0,vy:3.6,size:18,life:320,dmg:16});
+          }
+        }
+
+        // 3) investidas pelas laterais, alternando esquerda e direita
+        if(t>=660&&t<900&&(t-660)%48===0){
+          const esquerda=(t-660)%96===0;
+          const y=player.y+player.size/2;
+          for(const desvio of [-90,0,90]){
+            brasaFinal(esquerda?-20:VW+20,y+desvio,esquerda?0:Math.PI,4.2);
+          }
+        }
+
+        // 4) anéis de fogo saindo da boca (a boca brilha antes)
+        if(t>=924&&t<1060&&(t-940)%44===0)interludeCharge=16;
+        if(interludeCharge>0){
+          interludeCharge--;
+          if(interludeCharge===0){
+            const giro=Math.random()*0.3;
+            for(let i=0;i<22;i++)brasaFinal(m.x,m.y,giro+i*Math.PI*2/22,2.8);
+          }
+        }
+
+        // fim: limpa a tela, amigos incentivam e o Typhon fica desnorteado
+        if(t>=INTERLUDE_DODGE_TICKS){
+          bossProjectiles=[];
+          interludeCharge=0;
+          finishInterlude();
+          boss.shootCd=100;
+          boss.windCd=400;
+          boss.reflectCd=500;
+          valeriaBalloon={text:'Vai com tudo!',timer:150};
+          lioraBalloon={text:'Vai com tudo!',timer:150};
+        }
+      }
+
       // Atualiza o interlúdio (chamado no lugar da lógica normal do Typhon)
       function updateInterlude(){
         interludeTimer++;
@@ -1712,6 +1814,9 @@
 
           // descarta ataques que já saíram da tela (menos coisa para processar e desenhar no mobile)
           bossProjectiles=bossProjectiles.filter(p=>p.x>-80&&p.x<VW+80&&p.y>-260&&p.y<VH+80);
+
+          // na fase 3 os ataques são outros
+          if(dragonPhase===3){updateDesvioFinal(t);return}
 
           // onda 1: leques de brasas (a boca brilha 16 ticks antes de cada um)
           if(INTERLUDE_FANS.includes(t))interludeCharge=16;
@@ -2053,7 +2158,7 @@
 
       function drawDragon(b){
         const cx=b.x+b.w/2,cy=b.y+b.h*0.5;
-        const stunned=dragonStun>0;
+        const stunned=dragonStun>0&&gameState==='playing'; // nunca aparece nos diálogos
 
         // sombra
         ctx.fillStyle='rgba(0,0,0,0.4)';
@@ -2115,6 +2220,8 @@
         if(reflectWindow>0)reflectWindow--;
         // ===== INTERLÚDIO (só na fase 1, uma vez): começa na metade da vida da fase =====
         if(dragonPhase===1&&!interludeDone&&interludeState===0&&boss.hp<=Math.round((boss.maxHp+dragonPhaseThreshold)/2))startInterlude();
+        // fase 3: segundo desvio quando a vida dela chega à metade
+        if(dragonPhase===3&&!desvioFinalFeito&&interludeState===0&&boss.hp<=Math.round(dragonPhaseThreshold2/2))startDesvioFinal();
         if(interludeState>0){updateInterlude();return}
 
         // os balões continuam contando durante o atordoamento
@@ -2353,6 +2460,23 @@
       // Dano de todo tiro de inimigo comum (o "damage" do inimigo vale só para o contato)
       const DANO_TIRO_INIMIGO=15;
 
+      // Multiplicador de dano por andar (a chave é o NÚMERO do andar). Fora da lista = 1
+      const MULT_DANO={
+        2:3,3:3,4:3,5:3,6:3,7:3, // começo: dano triplicado
+        20:3,30:3,               // raptors: dano triplicado
+        60:2,                    // sombras: dano dobrado
+        70:4/3,                  // guardiões: +1/3
+        92:4/3,93:4/3,94:4/3     // reta final: +1/3
+      };
+
+      // Teto do tiro inimigo quando o andar tem multiplicador
+      const DANO_TIRO_MAXIMO=30;
+
+      // Lê o número do andar atual a partir do nome ("Andar 20 - ..." → 20)
+      function multiplicadorDano(){
+        return MULT_DANO[parseInt(currentFloorData().name.slice(6),10)]||1;
+      }
+
       function spawnOneEnemy(){
         const f=currentFloorData();
         let size=28,hp=1,spd=enemySpeed,dmg=1,canShoot=false,kind='normal';
@@ -2388,6 +2512,9 @@
         else if(f.type==='garden'){size=36;hp=(f.hp||22)+sc;spd=0.5;dmg=7+sc+extraDmg}
         else if(f.type==='mirror'){size=48;hp=(f.hp||25)+sc;spd=0.52;dmg=8+sc+extraDmg;canShoot=Math.random()>0.5}
         else{hp=1+sc;dmg=1+sc+extraDmg;spd=(enemySpeed+sc*0.03)*(isMobile?1.15:1.10)} // andares normais: +10% PC / +15% mobile
+
+        // aplica o multiplicador do andar no dano de contato
+        dmg=Math.round(dmg*multiplicadorDano());
 
         let spriteId=null;
         // andares 1–8 → m1 m2 m3
@@ -2682,6 +2809,9 @@
         }
       }
 
+      // Bônus do herói contra o Typhon (1.2 = +20% de espada e magia)
+      const BONUS_TYPHON=1.2;
+
       function swordAttack(){
 
         if(player.attackCooldown>0||player.state==='ataque'||isPaused||interludeState>0)return; // sem ataque durante o interlúdio
@@ -2714,6 +2844,7 @@
                 if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:300}}
               }else if(boss.kind==='dragon'){
                 if(dragonStun>0)dmg+=4;
+            dmg=Math.round(dmg*BONUS_TYPHON);
                 boss.hp-=dmg;
                 checkBossHp(); // cuida das 3 fases do Typhon e da morte
               }else{
@@ -2824,6 +2955,7 @@
         if(pendingSpecial==='after_typhon_final'){
           pendingSpecial=null;bossFallText='';
           stopBgm(); // fim do andar 100 / Typhon
+          ajustarZoom(MOBILE_ZOOM);
           finalDialogIndex=0;
           gameState='final_dialog';
           skipBtn.style.display='none';
@@ -3369,11 +3501,11 @@
             boss.shootCd=65+Math.random()*30;
             if(Math.random()<0.5){
               const tx=40+Math.random()*(VW-80);
-              bossProjectiles.push({type:'bolt',x:tx,y:boss.y+boss.h,vx:0,vy:4.4,size:10,life:160,dmg:11});
+              bossProjectiles.push({type:'bolt',x:tx,y:boss.y+boss.h,vx:0,vy:4.4,size:10,life:160,dmg:danoTempestas(11)});
             }else{
               const bx=boss.x+boss.w/2,by=boss.y+boss.h*0.7;
               const ang=Math.atan2(player.y+player.size/2-by,player.x+player.size/2-bx);
-              bossProjectiles.push({type:'orb',x:bx,y:by,vx:Math.cos(ang)*3.3,vy:Math.sin(ang)*3.3,size:12,life:150,dmg:9});
+              bossProjectiles.push({type:'orb',x:bx,y:by,vx:Math.cos(ang)*3.3,vy:Math.sin(ang)*3.3,size:12,life:150,dmg:danoTempestas(9)});
             }
           }
           if(Math.random()<0.004&&groundMarks.length<3){
@@ -3381,7 +3513,7 @@
             const nearY=player.y+player.size/2+(Math.random()-0.5)*100;
             const mx=Math.max(50,Math.min(VW-50,nearX));
             const my=Math.max(90,Math.min(barrierY-50,nearY));
-            groundMarks.push({x:mx,y:my,r:32,life:480,dmg:16,flash:30,crack:Math.random()*Math.PI*2});
+            groundMarks.push({x:mx,y:my,r:32,life:480,dmg:danoTempestas(16),flash:30,crack:Math.random()*Math.PI*2});
           }
         }
         if(openingDone){
@@ -3742,7 +3874,7 @@
           enemy.anim+=0.1;if(enemy.flash>0)enemy.flash--;
           const ang=Math.atan2(player.y+player.size/2-(enemy.y+enemy.size/2),player.x+player.size/2-(enemy.x+enemy.size/2));
           enemy.x+=Math.cos(ang)*enemy.speed;enemy.y+=Math.sin(ang)*enemy.speed;
-          if(enemy.canShoot){enemy.shootCd--;if(enemy.shootCd<=0){enemy.shootCd=120;const a=Math.atan2(player.y+player.size/2-(enemy.y+enemy.size/2),player.x+player.size/2-(enemy.x+enemy.size/2));enemyShots.push({x:enemy.x+enemy.size/2,y:enemy.y+enemy.size/2,vx:Math.cos(a)*2.0,vy:Math.sin(a)*2.0,life:220,size:10})}}
+          if(enemy.canShoot){enemy.shootCd--;if(enemy.shootCd<=0){enemy.shootCd=120;const a=Math.atan2(player.y+player.size/2-(enemy.y+enemy.size/2),player.x+player.size/2-(enemy.x+enemy.size/2));enemyShots.push({x:enemy.x+enemy.size/2,y:enemy.y+enemy.size/2,vx:Math.cos(a)*2.0,vy:Math.sin(a)*2.0,life:220,size:10,dmg:Math.min(DANO_TIRO_MAXIMO,Math.round(DANO_TIRO_INIMIGO*multiplicadorDano()))})}}
           if(player.invincible<=0&&player.x<enemy.x+enemy.size&&player.x+player.size>enemy.x&&player.y<enemy.y+enemy.size&&player.y+player.size>enemy.y){
             player.hp-=enemy.damage;player.invincible=50;
             if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}
@@ -3750,7 +3882,7 @@
         });
         for(let i=enemyShots.length-1;i>=0;i--){
           const s=enemyShots[i];s.x+=s.vx;s.y+=s.vy;s.life--;
-          if(player.invincible<=0&&Math.hypot(s.x-(player.x+player.size/2),s.y-(player.y+player.size/2))<player.size/2+s.size){player.hp-=DANO_TIRO_INIMIGO;player.invincible=40;s.life=0;if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}}
+          if(player.invincible<=0&&Math.hypot(s.x-(player.x+player.size/2),s.y-(player.y+player.size/2))<player.size/2+s.size){player.hp-=s.dmg;player.invincible=40;s.life=0;if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}}
           if(s.life<=0||s.x<-50||s.x>VW+50||s.y<-50||s.y>VH+50)enemyShots.splice(i,1);
         }
         for(let i=fireballs.length-1;i>=0;i--){
@@ -3770,7 +3902,7 @@
               boss.hp=Math.min(boss.maxHp,boss.hp+2);
               for(let k=0;k<5;k++)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:14,color:'#ffaa00'});
             }else if(!(boss.kind==='dragon'&&dragonMode==='sword')){
-              let dmg=f.dmg;
+              let dmg=boss.kind==='dragon'?Math.round(f.dmg*BONUS_TYPHON):f.dmg;
               if(ignisDown){ignisDownDamage+=dmg;if(ignisDownDamage>=100){ignisDown=false;ignisOnFire=true;ignisFireTimer=360;valeriaBalloon={text:'Sai de perto! Ele pegou fogo!',timer:300}}}
               boss.hp-=dmg;
               for(let k=0;k<5;k++)particles.push({x:f.x,y:f.y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,size:3,life:15,color:boss.kind==='dragon'?'#ff4060':boss.kind==='ignis'?'#ff4400':'#c080ff'});
