@@ -75,7 +75,7 @@
       // Tamanho LÓGICO do jogo (px CSS): o jogo desenha em cima dele em qualquer aparelho
       // Zoom do mobile: 1 = tamanho cheio; menor = tudo aparece menor (0.7 mais longe, 0.9 mais perto)
       const MOBILE_ZOOM=0.8;
-      const ZOOM_TYPHON=0.68; // luta final no celular: câmera mais afastada
+      const ZOOM_TYPHON=0.62; // luta final no celular: câmera mais afastada
       let zoomAtual=MOBILE_ZOOM;
       let VW=0,VH=0;
 
@@ -1468,7 +1468,7 @@
         for(let i=0;i<initial;i++){spawnOneEnemy();spawnQueue--}
       }
 
-      // Tempestas no celular: 15% a menos de vida e de dano
+      // Tempestas: 750 de vida no PC e no celular; no celular o dano é 15% menor
       const FATOR_TEMPESTAS=isMobile?0.85:1;
 
       function danoTempestas(valor){
@@ -1484,7 +1484,7 @@
         const maxH=Math.min(VH*0.22,120);
         const img=tempestasSp;const dw=img?img.width*(maxH/img.height):80;
 
-        boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:Math.round(670*FATOR_TEMPESTAS),maxHp:Math.round(670*FATOR_TEMPESTAS),shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
+        boss={x:(VW-dw)/2,y:18,w:dw,h:maxH,hp:750,maxHp:750,shootCd:40,phase:2,phaseTimer:0,anim:0,kind:'tempestas'};
         bossProjectiles=[];groundMarks=[];allyShootTimer=600;openingDone=true;openingWait=0;
         lucianBalloon=null;lioraBalloon=null;valeriaBalloon=null;
         // phase 2 + openingDone: ataca desde o início do andar (sem esperar o jogador)
@@ -1523,7 +1523,7 @@
         player.maxHp=10+floorIndex*10;player.hp=player.maxHp;
         player.x=VW/2-player.size/2;player.y=VH*0.62;player.invincible=40;
         ajustarZoom(ZOOM_TYPHON); // antes de medir a tela
-        const maxH=isMobile?Math.min(VH*0.4,260):Math.min(VH*0.48,320);
+        const maxH=isMobile?Math.min(VH*0.37,240):Math.min(VH*0.48,320);
         const img=typhonSp;
         let dw=img?img.width*(maxH/img.height):Math.min(VW*0.5,280);
         let dh=maxH;
@@ -1760,7 +1760,7 @@
 
       // Brasa lançada em um ponto, com ângulo e velocidade
       function brasaFinal(x,y,ang,vel){
-        bossProjectiles.push({type:'ember',x,y,vx:Math.cos(ang)*vel,vy:Math.sin(ang)*vel,size:10,life:420,dmg:14});
+        bossProjectiles.push({type:'ember',x,y,vx:Math.cos(ang)*vel,vy:Math.sin(ang)*vel,size:10,life:420,dmg:17});
       }
 
       // Quatro ataques diferentes dos da fase 1
@@ -1779,7 +1779,7 @@
           const vao=Math.max(80,Math.min(VW-80,player.x+player.size/2+(Math.random()-0.5)*260));
           for(let x=25;x<VW;x+=50){
             if(Math.abs(x-vao)<75)continue; // a passagem
-            bossProjectiles.push({type:'meteor',x,y:-30,vx:0,vy:3.6,size:18,life:320,dmg:16});
+            bossProjectiles.push({type:'meteor',x,y:-30,vx:0,vy:3.6,size:18,life:320,dmg:19});
           }
         }
 
@@ -2346,7 +2346,7 @@
               bossProjectiles.push({
                 type:'ember',x:boss.x+boss.w/2,y:boss.y+boss.h*0.32,
                 vx:Math.cos(ang+i*0.16)*2.8,vy:Math.sin(ang+i*0.16)*2.8,
-                size:11,life:200,dmg:18
+                size:11,life:200,dmg:22 // fase 3
               });
             }
           }
@@ -2358,7 +2358,7 @@
             bossProjectiles.push({
               type:'reflectable',x:boss.x+boss.w/2,y:boss.y+boss.h*0.32,
               vx:Math.cos(ang)*2.2,vy:Math.sin(ang)*2.2,
-              size:18,life:180,dmg:15,reflected:false
+              size:18,life:180,dmg:18,reflected:false
             });
             reflectWindow=130;
             lioraBalloon={text:'Rebata essa magia, Heros!',timer:300};
@@ -3876,7 +3876,11 @@
         else if(player.state==='parado')player.frame=0;
         player.x=Math.max(0,Math.min(VW-player.size,player.x));
         const maxY=getTheme().allies?Math.min(barrierY-player.size-4,VH-player.size-100):VH-player.size;
-        player.y=Math.max(0,Math.min(maxY,player.y));
+        // fase 2 do Typhon: barreira invisível um pouco à frente dele,
+        // para o herói não colar no chefe e rebater tudo parado
+        let minY=0;
+        if(boss&&boss.kind==='dragon'&&dragonPhase===2)minY=Math.min(boss.y+boss.h+30,maxY-60);
+        player.y=Math.max(minY,Math.min(maxY,player.y));
         // mouse ou teclado (J = espada, K = bola de fogo)
         if(mouse.left||keys['KeyJ'])swordAttack();else if(mouse.right||keys['KeyK'])createFireball();
         if(player.attackCooldown>0)player.attackCooldown--;if(player.fireCooldown>0)player.fireCooldown--;
