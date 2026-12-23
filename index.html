@@ -1009,7 +1009,7 @@
       }
 
       // Ajuste de tamanho por retrato (1 = padrão). A arte da Liora aparece menor que as outras
-      const ESCALA_RETRATO={liora:1.15};
+      const ESCALA_RETRATO={liora:1.25};
 
       function drawDialogBox(speaker,text,portraitKey){
         const w=VW,h=VH;
@@ -1556,6 +1556,9 @@
         valeriaBalloon={text:'Cuidado! Esse monstro é diferente!',timer:300};
       }
 
+      // Distância (em pixels do jogo) da barreira invisível até a base do Typhon
+      const FOLGA_BARREIRA=90;
+
       function startDragonPhase2Intro(){
         gameState='phase2_intro';
         phase2IntroTimer=0;
@@ -1569,6 +1572,9 @@
         partyAllies.forEach(a=>{a.y=VH-70;a.down=true});
         player.x=VW/2-player.size/2;
         player.y=VH*0.55;
+        // parado e de costas, encarando o Typhon (sem a pose que sobrou da luta)
+        player.dir='cima';player.state='parado';player.angle=-Math.PI/2;
+        player.frame=0;player.frameTimer=0;player.slashTimer=0;
         player.hp=player.maxHp;
         player.invincible=30;
         lioraBalloon={text:'Preciso proteger meus amigos. Vou rebater os ataques dele.',timer:360}; // ~6s
@@ -2406,7 +2412,7 @@
           floorCracks.push({
             x:60+Math.random()*(VW-120),
             y:VH*0.48+Math.random()*VH*0.22,
-            w:42+Math.random()*48,h:12,life:280,dmg:5
+            w:42+Math.random()*48,h:12,life:280,dmg:6
           });
           boss.crackCd=240+Math.random()*90;
         }
@@ -2428,7 +2434,7 @@
         }
         if(dragonGrab>0){
           dragonGrab--;
-          player.hp-=0.07;
+          player.hp-=0.085; // agarrão
           if(dragonGrabMash>=40||dragonGrab<=0){dragonGrab=0;dragonGrabMash=0;player.invincible=45}
           if(player.hp<=0){player.hp=0;gameState='dead';createDeathButtons()}
         }
@@ -2442,7 +2448,7 @@
             bossProjectiles.push({
               type:'ember',x:boss.x+boss.w/2,y:boss.y+boss.h*0.32,
               vx:Math.cos(ang+i*0.2)*3.6,vy:Math.sin(ang+i*0.2)*3.6,
-              size:11,life:220,dmg:11 // life maior = chega no player/barreira
+              size:11,life:220,dmg:13 // life maior = chega no player/barreira
             });
           }
         }
@@ -2454,7 +2460,7 @@
           bossProjectiles.push({
             type:'reflectable',x:boss.x+boss.w/2,y:boss.y+boss.h*0.32,
             vx:Math.cos(ang)*2.4,vy:Math.sin(ang)*2.4,
-            size:20,life:210,dmg:11,reflected:false
+            size:20,life:210,dmg:13,reflected:false
           });
           reflectWindow=145;
           lioraBalloon={text:'Heros! Rebata essa magia!',timer:300};
@@ -3879,7 +3885,7 @@
         // fase 2 do Typhon: barreira invisível um pouco à frente dele,
         // para o herói não colar no chefe e rebater tudo parado
         let minY=0;
-        if(boss&&boss.kind==='dragon'&&dragonPhase===2)minY=Math.min(boss.y+boss.h+30,maxY-60);
+        if(boss&&boss.kind==='dragon'&&dragonPhase===2)minY=Math.min(boss.y+boss.h+FOLGA_BARREIRA,maxY-50);
         player.y=Math.max(minY,Math.min(maxY,player.y));
         // mouse ou teclado (J = espada, K = bola de fogo)
         if(mouse.left||keys['KeyJ'])swordAttack();else if(mouse.right||keys['KeyK'])createFireball();
