@@ -901,7 +901,263 @@
       // Cache dos fundos: desenha UMA vez num canvas offscreen e só copia a cada frame
       const bgCache={key:'',canvas:null};
 
+      // ===== ENFEITES DOS ANDARES FINAIS (90 a 100) =====
+      // A parte parada é desenhada uma vez numa camada em cache; só brilhos e poeira se movem.
+      // luz = cor dos brilhos; poeira: -1 sobe, 1 cai, 0 sem partículas (andares de chefe)
+      const TEMAS_FINAIS={
+        90:{luz:'#a95cff',poeira:-1},91:{luz:'#ff3355',poeira:-1},92:{luz:'#c45cff',poeira:-1},
+        93:{luz:'#8a7cff',poeira:-1},94:{luz:'#6dff9a',poeira:-1},95:{luz:'#9fd0ff',poeira:-1},
+        96:{luz:'#ff8a3c',poeira:1},97:{luz:'#ff2a4a',poeira:1},98:{luz:'#5cc8ff',poeira:0},
+        99:{luz:'#ff7a1a',poeira:0},100:{luz:'#d8324f',poeira:0}
+      };
+
+      const camadaFinal={key:'',canvas:null,luzes:[]};
+
+      // Gerador próprio de números "aleatórios" fixos: o cenário é sempre igual e não pisca
+      function sorteioFixo(semente){
+        let v=semente;
+        return()=>(v=(v*16807)%2147483647)/2147483647;
+      }
+
+      // Linha quebrada (rachaduras, veias, cipós)
+      function riscoTorto(x,y,ang,passos,tam,largura,cor,r){
+        ctx.strokeStyle=cor;
+        ctx.lineWidth=largura;
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+        for(let i=0;i<passos;i++){
+          ang+=(r()-0.5)*1.1;
+          x+=Math.cos(ang)*tam;
+          y+=Math.sin(ang)*tam;
+          ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+        return{x,y};
+      }
+
+      function anel(x,y,raio,cor,largura){
+        ctx.strokeStyle=cor;
+        ctx.lineWidth=largura;
+        ctx.beginPath();
+        ctx.arc(x,y,raio,0,Math.PI*2);
+        ctx.stroke();
+      }
+
+      // Pilar de pedra com base e topo
+      function pilarFinal(x,alt,cor,borda){
+        ctx.fillStyle=cor;
+        ctx.fillRect(x-14,0,28,alt);
+        ctx.fillRect(x-20,alt-12,40,14);
+        ctx.fillRect(x-20,0,40,12);
+        ctx.fillStyle=borda;
+        ctx.fillRect(x-9,12,3,alt-24);
+      }
+
+      // Desenho parado de cada andar; devolve em "luzes" os pontos que vão pulsar
+      function pintarCenarioFinal(n,luzes){
+        const w=VW,h=VH,r=sorteioFixo(n*977);
+        const qtd=isMobile?0.6:1; // menos detalhes no celular
+        const luz=(x,y,raio)=>luzes.push({x,y,raio,fase:r()*6});
+
+        // pedrinhas no chão
+        for(let i=0;i<90*qtd;i++){
+          ctx.fillStyle=r()<0.5?'rgba(255,255,255,0.05)':'rgba(0,0,0,0.3)';
+          ctx.fillRect(r()*w,r()*h,2+r()*5,2+r()*3);
+        }
+
+        if(n===90){
+          // portal: anéis, braços em espiral e pedras com runas
+          for(let i=1;i<=5;i++)anel(w/2,h/2,i*34,'rgba(150,80,255,'+(0.3-i*0.04)+')',3);
+          for(let i=0;i<6;i++)riscoTorto(w/2,h/2,i*Math.PI/3,9,22,2,'rgba(190,120,255,0.18)',r);
+          for(let i=0;i<8;i++){
+            const x=w/2+Math.cos(i*Math.PI/4)*200,y=h/2+Math.sin(i*Math.PI/4)*150;
+            ctx.fillStyle='#1c0f30';ctx.fillRect(x-7,y-11,14,22);
+            luz(x,y,16);
+          }
+          luz(w/2,h/2,80);
+        }else if(n===91){
+          // veias que entram pelas bordas
+          for(let i=0;i<14*qtd;i++){
+            const esq=i%2===0,y=r()*h;
+            const fim=riscoTorto(esq?0:w,y,esq?0:Math.PI,8,24,6,'rgba(120,10,30,0.45)',r);
+            riscoTorto(fim.x,fim.y,esq?0.8:2.3,5,18,2,'rgba(220,40,70,0.3)',r);
+            luz(fim.x,fim.y,20);
+          }
+        }else if(n===92){
+          // núcleo no centro com o chão rachado em volta
+          for(let i=0;i<13;i++){
+            const fim=riscoTorto(w/2,h/2,i*Math.PI*2/13,7,28,3,'rgba(190,90,255,0.3)',r);
+            if(i%3===0)luz(fim.x,fim.y,18);
+          }
+          anel(w/2,h/2,46,'rgba(210,150,255,0.35)',5);
+          anel(w/2,h/2,62,'rgba(120,60,180,0.3)',2);
+          luz(w/2,h/2,70);
+        }else if(n===93){
+          // limiar: grande arco e degraus
+          ctx.fillStyle='rgba(0,0,0,0.5)';
+          ctx.beginPath();ctx.arc(w/2,h*0.24,70,Math.PI,0);ctx.lineTo(w/2+70,h*0.38);ctx.lineTo(w/2-70,h*0.38);ctx.fill();
+          anel(w/2,h*0.24,34,'rgba(140,120,255,0.2)',2);
+          for(let i=0;i<5;i++){
+            ctx.fillStyle='rgba(120,100,180,'+(0.2-i*0.03)+')';
+            ctx.fillRect(w/2-90-i*26,h*0.38+i*18,180+i*52,5);
+          }
+          for(const x of [w/2-92,w/2+92]){pilarFinal(x,h*0.38,'#1d1230','#3a2a5c');luz(x,h*0.2,26)}
+          luz(w/2,h*0.3,60);
+        }else if(n===94){
+          // jardim invertido: cipós, folhas e flores de cabeça para baixo
+          for(let i=0;i<22*qtd;i++){
+            const fim=riscoTorto(r()*w,0,Math.PI/2,3+Math.floor(r()*6),18,3,'rgba(50,120,60,0.55)',r);
+            ctx.fillStyle='rgba(70,160,80,0.45)';
+            ctx.beginPath();ctx.ellipse(fim.x+6,fim.y-8,8,4,0.6,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle=i%2?'rgba(230,130,220,0.6)':'rgba(150,230,255,0.55)';
+            for(let p=0;p<5;p++){ctx.beginPath();ctx.arc(fim.x+Math.cos(p*1.26)*5,fim.y+Math.sin(p*1.26)*5,3.5,0,Math.PI*2);ctx.fill()}
+            if(i%3===0)luz(fim.x,fim.y,16);
+          }
+        }else if(n===95){
+          // espelhos estilhaçados nas laterais
+          for(let i=0;i<12*qtd;i++){
+            const x=i%2?w-20-r()*70:20+r()*70,y=30+r()*(h-90),t=18+r()*22;
+            ctx.fillStyle='rgba(150,190,255,0.12)';
+            ctx.strokeStyle='rgba(200,225,255,0.45)';ctx.lineWidth=1.5;
+            ctx.beginPath();ctx.moveTo(x,y-t);ctx.lineTo(x+t*0.5,y);ctx.lineTo(x+r()*8,y+t);ctx.lineTo(x-t*0.5,y+r()*10);ctx.closePath();ctx.fill();ctx.stroke();
+            riscoTorto(x-6,y+8,-1,2,9,1,'rgba(255,255,255,0.35)',r);
+            if(i%2===0)luz(x,y,20);
+          }
+          anel(w/2,h/2,110,'rgba(160,190,255,0.14)',2);
+        }else if(n===96){
+          // campo de batalha: marcas queimadas e espadas quebradas
+          for(let i=0;i<10*qtd;i++){
+            ctx.fillStyle='rgba(0,0,0,0.3)';
+            ctx.beginPath();ctx.ellipse(r()*w,r()*h,20+r()*30,10+r()*14,r()*3,0,Math.PI*2);ctx.fill();
+          }
+          for(let i=0;i<14*qtd;i++){
+            ctx.save();
+            ctx.translate(40+r()*(w-80),80+r()*(h-120));ctx.rotate((r()-0.5)*1.4);
+            ctx.fillStyle='rgba(150,150,165,0.4)';ctx.fillRect(-2,-22,4,26);
+            ctx.fillStyle='rgba(120,80,40,0.55)';ctx.fillRect(-9,4,18,4);ctx.fillRect(-2,8,4,9);
+            ctx.restore();
+            if(i%3===0)luz(r()*w,r()*h,14);
+          }
+        }else if(n===97){
+          // limite: fendas enormes nas bordas
+          for(const x of [w*0.14,w*0.86]){
+            // fenda em zigue-zague, de cima a baixo
+            const pontos=[];
+            for(let y=0;y<=h+30;y+=30)pontos.push([x+(r()-0.5)*36,y]);
+            for(const [largura,cor] of [[14,'rgba(0,0,0,0.75)'],[3,'rgba(255,40,70,0.55)']]){
+              ctx.strokeStyle=cor;ctx.lineWidth=largura;
+              ctx.beginPath();
+              pontos.forEach(p=>ctx.lineTo(p[0],p[1]));
+              ctx.stroke();
+            }
+            for(let i=1;i<4;i++)luz(x,h*i/4,30);
+          }
+          for(let i=0;i<8*qtd;i++)riscoTorto(r()*w,r()*h,r()*6,5,20,2,'rgba(160,20,45,0.35)',r);
+        }else if(n===98){
+          // salão do eco: pilares, círculo de runas e cristais
+          for(const x of [w*0.06,w*0.94])pilarFinal(x,h*0.68,'#16243c','#2f4d78');
+          anel(w/2,h*0.4,150,'rgba(110,190,255,0.2)',2);
+          for(let i=0;i<12;i++){
+            const a=i*Math.PI/6,x=w/2+Math.cos(a)*150,y=h*0.4+Math.sin(a)*150;
+            riscoTorto(x,y-6,Math.PI/2,3,4,2,'rgba(160,215,255,0.45)',r);
+          }
+          for(const x of [w*0.06,w*0.94])luz(x,h*0.34,34);
+        }else if(n===99){
+          // fornalha: pilares de ferro, correntes e rios de lava
+          for(const x of [w*0.2,w*0.8]){
+            for(let y=0;y<h*0.3;y+=14){ctx.strokeStyle='rgba(130,110,100,0.5)';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,y,y%28?3:6,9,0,0,Math.PI*2);ctx.stroke()}
+            luz(x,h*0.31,28);
+          }
+          for(const x of [w*0.03,w*0.97])pilarFinal(x,h*0.72,'#2a120a','#6a2a0a');
+          for(let i=0;i<6;i++){
+            const x=(i+0.5)*w/6,y=h*0.88+r()*h*0.08;
+            riscoTorto(x-40,y,0,6,15,7,'rgba(255,90,0,0.4)',r);
+            luz(x,y,30);
+          }
+        }else{
+          // trono do rei: tapete, pilares, estandartes e braseiros
+          ctx.fillStyle='rgba(120,15,35,0.3)';
+          ctx.beginPath();ctx.moveTo(w*0.44,h*0.3);ctx.lineTo(w*0.56,h*0.3);ctx.lineTo(w*0.66,h);ctx.lineTo(w*0.34,h);ctx.fill();
+          ctx.strokeStyle='rgba(200,160,70,0.35)';ctx.lineWidth=3;ctx.stroke();
+          for(const x of [w*0.05,w*0.22,w*0.78,w*0.95]){pilarFinal(x,h*0.66,'#210c16','#4a1c2c');luz(x,h*0.66-22,30)}
+          for(const x of [w*0.135,w*0.865]){
+            ctx.fillStyle='rgba(130,15,40,0.65)';
+            ctx.beginPath();ctx.moveTo(x-20,20);ctx.lineTo(x+20,20);ctx.lineTo(x+20,h*0.34);ctx.lineTo(x,h*0.29);ctx.lineTo(x-20,h*0.34);ctx.fill();
+            anel(x,h*0.15,10,'rgba(220,175,80,0.6)',3);
+          }
+        }
+
+        // bordas escurecidas e moldura na cor do andar
+        for(let i=0;i<5;i++){
+          ctx.strokeStyle='rgba(0,0,0,'+(0.3-i*0.05)+')';ctx.lineWidth=18;
+          ctx.strokeRect(9+i*18,9+i*18,w-18-i*36,h-18-i*36);
+        }
+        ctx.globalAlpha=0.35;
+        ctx.strokeStyle=TEMAS_FINAIS[n].luz;ctx.lineWidth=3;
+        ctx.strokeRect(6,6,w-12,h-12);
+        ctx.globalAlpha=1;
+      }
+
+      // Desenha a camada do andar por cima do fundo original (só do 90 em diante)
+      function desenharEnfeitesAndar(theme){
+        const n=parseInt(theme.name.slice(6),10);
+        const tema=TEMAS_FINAIS[n];
+        if(!tema)return;
+
+        const key=n+'|'+VW+'x'+VH;
+
+        if(camadaFinal.key!==key){
+          const off=document.createElement('canvas');
+          off.width=canvas.width;
+          off.height=canvas.height;
+
+          const mainCtx=ctx;
+          ctx=off.getContext('2d');
+          ctx.setTransform(off.width/VW,0,0,off.height/VH,0,0);
+          camadaFinal.luzes=[];
+          try{
+            pintarCenarioFinal(n,camadaFinal.luzes);
+          }finally{
+            ctx=mainCtx;
+          }
+
+          camadaFinal.canvas=off;
+          camadaFinal.key=key;
+        }
+
+        ctx.drawImage(camadaFinal.canvas,0,0,VW,VH);
+
+        // brilhos pulsando (imagem de brilho em cache: leve)
+        const t=Date.now()/1000;
+        const brilho=[[0,tema.luz],[1,'rgba(0,0,0,0)']];
+        ctx.save();
+
+        for(const l of camadaFinal.luzes){
+          ctx.globalAlpha=0.2+Math.sin(t*2+l.fase)*0.1;
+          drawGlow('andar'+tema.luz,brilho,l.x,l.y,l.raio);
+        }
+
+        // poeira discreta, menor que qualquer ataque para não confundir
+        if(tema.poeira){
+          ctx.fillStyle=tema.luz;
+          ctx.globalAlpha=0.3;
+          const total=isMobile?14:30;
+          for(let i=0;i<total;i++){
+            const anda=(i*97+t*(12+i%5*5)*tema.poeira)%VH;
+            ctx.fillRect((i*173)%VW+Math.sin(t+i)*8,(anda+VH)%VH,2,2);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // Fundo original + enfeites dos andares finais
       function drawFloorBackground(theme){
+        desenharFundoBase(theme);
+        desenharEnfeitesAndar(theme);
+      }
+
+      function desenharFundoBase(theme){
         // o fundo de chamas tem brilho animado (Date.now), então não usa cache
         if(theme.detail==='flames'){renderFloorBackground(theme);return}
 
@@ -1557,7 +1813,7 @@
       }
 
       // Distância (em pixels do jogo) da barreira invisível até a base do Typhon
-      const FOLGA_BARREIRA=90;
+      const FOLGA_BARREIRA=105;
 
       function startDragonPhase2Intro(){
         gameState='phase2_intro';
