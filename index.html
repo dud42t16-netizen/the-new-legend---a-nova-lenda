@@ -901,10 +901,20 @@
       // Cache dos fundos: desenha UMA vez num canvas offscreen e só copia a cada frame
       const bgCache={key:'',canvas:null};
 
-      // ===== ENFEITES DOS ANDARES FINAIS (90 a 100) =====
+      // ===== ENFEITES DOS ANDARES (1 a 100) =====
       // A parte parada é desenhada uma vez numa camada em cache; só brilhos e poeira se movem.
       // luz = cor dos brilhos; poeira: -1 sobe, 1 cai, 0 sem partículas (andares de chefe)
       const TEMAS_FINAIS={
+        // começo da torre: "leve" usa metade da poeira
+        1:{luz:'#ffa040',poeira:0},2:{luz:'#9dff7a',poeira:1,leve:true},3:{luz:'#b58cff',poeira:-1,leve:true},
+        4:{luz:'#ff6a1a',poeira:-1,leve:true},5:{luz:'#bfe6ff',poeira:1,leve:true},6:{luz:'#ffd060',poeira:-1,leve:true},
+        7:{luz:'#8f8fb8',poeira:0},8:{luz:'#ff7a1a',poeira:0},9:{luz:'#4fd8ff',poeira:0},
+        10:{luz:'#9a55e8',poeira:-1,leve:true},
+        // meio da torre
+        20:{luz:'#aaffcc',poeira:-1,leve:true},30:{luz:'#8fa8ff',poeira:-1},40:{luz:'#e884ff',poeira:-1},
+        50:{luz:'#6dff7a',poeira:-1,leve:true},60:{luz:'#a99cff',poeira:0},70:{luz:'#ffb347',poeira:-1,leve:true},
+        80:{luz:'#ff4a1a',poeira:-1},
+        // reta final
         90:{luz:'#a95cff',poeira:-1},91:{luz:'#ff3355',poeira:-1},92:{luz:'#c45cff',poeira:-1},
         93:{luz:'#8a7cff',poeira:-1},94:{luz:'#6dff9a',poeira:-1},95:{luz:'#9fd0ff',poeira:-1},
         96:{luz:'#ff8a3c',poeira:1},97:{luz:'#ff2a4a',poeira:1},98:{luz:'#5cc8ff',poeira:0},
@@ -953,6 +963,322 @@
         ctx.fillRect(x-9,12,3,alt-24);
       }
 
+      // Pedra irregular (rochas, escombros, cristais largos)
+      function pedraFinal(x,y,raio,cor,r){
+        ctx.fillStyle=cor;
+        ctx.beginPath();
+        for(let i=0;i<7;i++){
+          const a=i*Math.PI*2/7,d=raio*(0.7+r()*0.5);
+          ctx.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d*0.75);
+        }
+        ctx.fill();
+      }
+
+      // Ponta triangular: cristais, estalagmites e gelo (alt negativa aponta para cima)
+      function pontaFinal(x,y,larg,alt,cor){
+        ctx.fillStyle=cor;
+        ctx.beginPath();
+        ctx.moveTo(x-larg,y);
+        ctx.lineTo(x,y+alt);
+        ctx.lineTo(x+larg,y);
+        ctx.fill();
+      }
+
+      // Andares 1 a 10: visual mais leve, com poucos detalhes
+      function pintarCenarioInicial(n,luzes,r){
+        const w=VW,h=VH,qtd=isMobile?0.6:1;
+        const luz=(x,y,raio)=>luzes.push({x,y,raio,fase:r()*6});
+
+        if(n===1){
+          // Pedra Antiga: lajes, rachaduras, musgo e duas tochas
+          ctx.strokeStyle='rgba(0,0,0,0.3)';ctx.lineWidth=3;
+          for(let linha=0,y=0;y<h;y+=70,linha++){
+            ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);
+            for(let x=(linha%2)*55;x<w;x+=110){ctx.moveTo(x,y);ctx.lineTo(x,y+70)}
+            ctx.stroke();
+          }
+          for(let i=0;i<7*qtd;i++)riscoTorto(r()*w,r()*h,r()*6,5,12,1.5,'rgba(0,0,0,0.45)',r);
+          for(let i=0;i<14*qtd;i++)pedraFinal(r()*w,r()*h,5+r()*9,'rgba(80,130,60,0.25)',r);
+          for(const x of [w*0.08,w*0.92]){
+            ctx.fillStyle='#4a2e18';ctx.fillRect(x-3,h*0.3+4,6,22);
+            pontaFinal(x,h*0.3+6,6,-16,'#ffae3c');
+            luz(x,h*0.3,42);
+          }
+        }else if(n===2){
+          // Floresta Sombria: copas, troncos, capim e vaga-lumes
+          for(const x of [52,w-52]){
+            for(let y=h*0.2;y<h;y+=h*0.3){
+              ctx.fillStyle='#3a2814';ctx.fillRect(x-9,y,18,70);
+              pedraFinal(x,y,46,'#1f5a2a',r);
+              pedraFinal(x-8,y-10,26,'#2f7a38',r);
+            }
+          }
+          for(let x=0;x<w;x+=55)pedraFinal(x+r()*20,6,34+r()*16,'rgba(12,50,22,0.8)',r);
+          for(let i=0;i<45*qtd;i++){
+            const x=r()*w,y=r()*h;
+            for(let k=-1;k<=1;k++)pontaFinal(x+k*4,y,2,-9-r()*5,'rgba(70,130,60,0.4)');
+          }
+          for(let i=0;i<6*qtd;i++)luz(r()*w,r()*h,9);
+        }else if(n===3){
+          // Caverna de Cristal: cristais crescendo das bordas
+          for(let i=0;i<14*qtd;i++){
+            const topo=i%2===0,x=r()*w,y=topo?0:h;
+            const alt=(topo?1:-1)*(30+r()*45);
+            pontaFinal(x-12,y,8,alt*0.6,'rgba(120,80,210,0.55)');
+            pontaFinal(x,y,11,alt,'rgba(170,120,255,0.55)');
+            pontaFinal(x+13,y,7,alt*0.5,'rgba(100,200,255,0.45)');
+            if(i%2===0||!isMobile)luz(x,y+alt*0.6,24);
+          }
+          for(let i=0;i<8*qtd;i++)pedraFinal(r()*w,r()*h,10+r()*14,'rgba(0,0,0,0.25)',r);
+        }else if(n===4){
+          // Inferno: fendas de lava e rochas pontiagudas
+          for(let i=0;i<9*qtd;i++){
+            const x=r()*w,y=r()*h,semente=Math.floor(r()*9999)+1;
+            riscoTorto(x,y,r()*6,6,20,8,'rgba(255,70,0,0.2)',sorteioFixo(semente));
+            riscoTorto(x,y,r()*6,6,20,2,'rgba(255,170,40,0.5)',sorteioFixo(semente));
+            luz(x,y,26);
+          }
+          for(let x=0;x<w;x+=46){
+            pontaFinal(x+r()*20,0,14,18+r()*26,'#1c0606');
+            pontaFinal(x+r()*20,h,14,-18-r()*26,'#1c0606');
+          }
+        }else if(n===5){
+          // Gelo Eterno: placas trincadas, montes de neve e estalactites
+          for(let i=0;i<12*qtd;i++)riscoTorto(r()*w,r()*h,r()*6,6,20,1.5,'rgba(190,230,255,0.3)',r);
+          for(let i=0;i<14*qtd;i++)pedraFinal(r()*w,r()*h,12+r()*22,'rgba(200,230,255,0.08)',r);
+          for(let x=0;x<w;x+=30)pontaFinal(x+r()*12,0,7,16+r()*34,'rgba(180,225,255,0.45)');
+          for(let x=0;x<w;x+=70)pedraFinal(x,h,30+r()*14,'rgba(215,235,255,0.3)',r);
+          for(let i=0;i<4;i++)luz(w*(0.1+i*0.27),20,30);
+        }else if(n===6){
+          // Ruínas Douradas: mosaico, colunas partidas e brilhos de ouro
+          ctx.strokeStyle='rgba(220,180,70,0.2)';ctx.lineWidth=3;
+          ctx.strokeRect(w*0.2,h*0.2,w*0.6,h*0.6);
+          ctx.strokeRect(w*0.2+14,h*0.2+14,w*0.6-28,h*0.6-28);
+          anel(w/2,h/2,60,'rgba(220,180,70,0.22)',4);
+          for(const x of [w*0.07,w*0.93]){
+            for(const y of [h*0.32,h*0.8]){
+              ctx.fillStyle='#6a5424';ctx.fillRect(x-13,y-50,26,56);ctx.fillRect(x-19,y+6,38,10);
+              pontaFinal(x,y-50,13,-14,'#6a5424');
+              ctx.fillStyle='rgba(255,220,120,0.25)';ctx.fillRect(x-6,y-46,3,48);
+            }
+          }
+          for(let i=0;i<16*qtd;i++)pedraFinal(r()*w,r()*h,3+r()*5,'rgba(255,200,70,0.4)',r);
+          for(let i=0;i<5*qtd;i++)luz(r()*w,r()*h,14);
+        }else if(n===7){
+          // Vazio: estrelas, órbitas distantes e rochas soltas
+          for(let i=0;i<90*qtd;i++){
+            ctx.fillStyle='rgba(255,255,255,'+(0.1+r()*0.35)+')';
+            ctx.fillRect(r()*w,r()*h,1.5,1.5);
+          }
+          for(let i=1;i<=3;i++)anel(w/2,h/2,i*80,'rgba(255,255,255,0.05)',2);
+          for(let i=0;i<8*qtd;i++)pedraFinal(r()*w,r()*h,8+r()*14,'#232328',r);
+          for(let i=0;i<4;i++)luz(r()*w,r()*h,20);
+        }else if(n===8){
+          // Colossos: pegadas gigantes, chão rachado e rochedos
+          for(let i=0;i<5;i++){
+            const x=w*(0.14+i*0.18),y=h*(i%2?0.38:0.62);
+            pedraFinal(x,y,28,'rgba(0,0,0,0.3)',r);
+            for(let d=-1;d<=1;d++)pedraFinal(x+d*16,y-30,8,'rgba(0,0,0,0.3)',r);
+          }
+          for(let i=0;i<8*qtd;i++){
+            const x=r()*w,y=r()*h;
+            riscoTorto(x,y,r()*6,6,18,3,'rgba(255,110,30,0.28)',r);
+            if(i%2===0)luz(x,y,20);
+          }
+          for(let x=0;x<w;x+=90){pedraFinal(x,0,30+r()*18,'#3a2420',r);pedraFinal(x+45,h,30+r()*18,'#3a2420',r)}
+        }else if(n===9){
+          // Titãs: estátuas antigas nas laterais e marcas de raio
+          for(const x of [w*0.07,w*0.93]){
+            ctx.fillStyle='#2b2f4c';
+            ctx.fillRect(x-24,h*0.3,48,h*0.34);
+            ctx.fillRect(x-34,h*0.32,68,20);
+            ctx.fillRect(x-30,h*0.64,60,16);
+            pedraFinal(x,h*0.26,22,'#353a5e',r);
+            pontaFinal(x-14,h*0.23,5,-22,'#353a5e');
+            pontaFinal(x+14,h*0.23,5,-22,'#353a5e');
+            luz(x,h*0.26,18);
+          }
+          for(let i=0;i<6*qtd;i++){
+            const x=r()*w;
+            riscoTorto(x,0,Math.PI/2,5,22,2,'rgba(110,210,255,0.3)',r);
+            luz(x,8,26);
+          }
+        }else{
+          // Abismo: precipícios nas bordas e olhar roxo na escuridão
+          for(let x=0;x<=w;x+=60){pedraFinal(x,0,36+r()*26,'#000',r);pedraFinal(x,h,36+r()*26,'#000',r)}
+          for(let y=0;y<=h;y+=60){pedraFinal(0,y,30+r()*22,'#000',r);pedraFinal(w,y,30+r()*22,'#000',r)}
+          for(let i=0;i<9*qtd;i++)riscoTorto(r()*w,r()*h,r()*6,6,18,2,'rgba(150,90,230,0.25)',r);
+          anel(w/2,h/2,120,'rgba(150,90,230,0.1)',3);
+          for(let i=0;i<6;i++)luz(i%2?w-24:24,h*(0.15+i*0.14),26);
+        }
+      }
+
+      // Elipse preenchida (fantasmas, caldeirões, poças)
+      function ovalFinal(x,y,rx,ry,cor){
+        ctx.fillStyle=cor;
+        ctx.beginPath();
+        ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+        ctx.fill();
+      }
+
+      // Polígono regular só com contorno (círculos mágicos)
+      function selo(x,y,raio,lados,giro,cor){
+        ctx.strokeStyle=cor;
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        for(let i=0;i<=lados;i++){
+          const a=giro+i*Math.PI*2/lados;
+          ctx.lineTo(x+Math.cos(a)*raio,y+Math.sin(a)*raio);
+        }
+        ctx.stroke();
+      }
+
+      // Andares 20 a 80: mais detalhados (tudo parado vai para o cache, não pesa por quadro)
+      function pintarCenarioMeio(n,luzes,r){
+        const w=VW,h=VH,qtd=isMobile?0.5:1;
+        const luz=(x,y,raio)=>luzes.push({x,y,raio,fase:r()*6});
+
+        if(n===20){
+          // Eco dos Fantasmas: cemitério com lápides, vultos e ondas de eco
+          for(let i=1;i<=6;i++)anel(w/2,h/2,i*55,'rgba(170,255,200,'+(0.11-i*0.012)+')',3);
+          for(let i=0;i<14*qtd;i++){
+            const x=30+r()*(w-60),y=i%2?h-26-r()*50:80+r()*50;
+            ctx.fillStyle='#43554a';ctx.fillRect(x-11,y-16,22,28);
+            ovalFinal(x,y-16,11,10,'#43554a');
+            ctx.fillStyle='#1d2a22';ctx.fillRect(x-2,y-18,4,18);ctx.fillRect(x-7,y-13,14,4);
+            ovalFinal(x,y+13,18,5,'rgba(0,0,0,0.35)');
+          }
+          for(let i=0;i<7*qtd;i++){
+            const x=r()*w,y=h*0.2+r()*h*0.6;
+            ovalFinal(x,y,16,20,'rgba(210,255,230,0.09)');
+            for(let k=-1;k<=1;k++)pontaFinal(x+k*10,y+14,6,18,'rgba(210,255,230,0.07)');
+            ovalFinal(x-5,y-4,3,4,'rgba(0,0,0,0.45)');ovalFinal(x+5,y-4,3,4,'rgba(0,0,0,0.45)');
+            luz(x,y,26);
+          }
+        }else if(n===30){
+          // Profundezas Fantasmagóricas: gruta funda com estalactites, caveiras e almas
+          for(let x=0;x<w;x+=40){
+            pontaFinal(x+r()*18,0,13,28+r()*55,'#10101e');
+            pontaFinal(x+r()*18,h,13,-18-r()*35,'#10101e');
+          }
+          for(let i=0;i<6*qtd;i++)ovalFinal(r()*w,r()*h,50+r()*60,18+r()*20,'rgba(0,0,0,0.25)');
+          for(let i=0;i<12*qtd;i++){
+            const x=r()*w,y=r()*h;
+            ovalFinal(x,y,8,7,'rgba(200,200,220,0.3)');
+            ctx.fillStyle='rgba(200,200,220,0.3)';ctx.fillRect(x-4,y+4,8,6);
+            ovalFinal(x-3,y,2,2,'#07070f');ovalFinal(x+3,y,2,2,'#07070f');
+          }
+          for(let i=0;i<9*qtd;i++){
+            const x=r()*w,y=r()*h;
+            riscoTorto(x,y,Math.PI/2,5,9,4,'rgba(130,160,255,0.16)',r);
+            luz(x,y,20);
+          }
+        }else if(n===40){
+          // Arcanos: grande círculo mágico, runas e livros flutuando
+          const cx=w/2,cy=h/2,raio=Math.min(w,h)*0.36;
+          anel(cx,cy,raio,'rgba(230,130,255,0.3)',3);
+          anel(cx,cy,raio*0.82,'rgba(230,130,255,0.18)',2);
+          selo(cx,cy,raio*0.82,4,0,'rgba(230,130,255,0.2)');
+          selo(cx,cy,raio*0.82,4,Math.PI/4,'rgba(230,130,255,0.2)');
+          for(let i=0;i<12;i++){
+            const a=i*Math.PI/6,x=cx+Math.cos(a)*raio*0.91,y=cy+Math.sin(a)*raio*0.91;
+            selo(x,y,5,3+i%3,a,'rgba(255,190,255,0.5)');
+            if(i%3===0)luz(x,y,22);
+          }
+          for(let i=0;i<10*qtd;i++){
+            ctx.save();
+            ctx.translate(i%2?w-30-r()*90:30+r()*90,70+r()*(h-110));ctx.rotate((r()-0.5)*1.2);
+            ctx.fillStyle=['#6a2a4a','#2a3a6a','#4a2a6a'][i%3];ctx.fillRect(-15,-10,30,20);
+            ctx.fillStyle='rgba(240,230,200,0.6)';ctx.fillRect(-12,-8,11,16);ctx.fillRect(1,-8,11,16);
+            ctx.restore();
+          }
+          luz(cx,cy,60);
+        }else if(n===50){
+          // Feiticeiros: selo ritual, velas e caldeirões
+          const cx=w/2,cy=h/2,raio=Math.min(w,h)*0.33;
+          anel(cx,cy,raio,'rgba(190,80,220,0.3)',4);
+          selo(cx,cy,raio,3,-Math.PI/2,'rgba(190,80,220,0.3)');
+          selo(cx,cy,raio,3,Math.PI/2,'rgba(190,80,220,0.3)');
+          for(let i=0;i<6;i++){
+            const a=i*Math.PI/3-Math.PI/2,x=cx+Math.cos(a)*(raio+18),y=cy+Math.sin(a)*(raio+18);
+            ctx.fillStyle='#d8ccb0';ctx.fillRect(x-3,y-4,6,14);
+            pontaFinal(x,y-4,4,-10,'#ffb347');
+            luz(x,y-9,18);
+          }
+          for(const x of [w*0.09,w*0.91]){
+            for(const y of [h*0.34,h*0.78]){
+              ovalFinal(x,y,28,20,'#141018');
+              ovalFinal(x,y-14,26,8,'#4dbb55');
+              ctx.fillStyle='#141018';ctx.fillRect(x-22,y+14,6,10);ctx.fillRect(x+16,y+14,6,10);
+              for(let k=0;k<4;k++)ovalFinal(x-14+r()*28,y-22-r()*22,2+r()*3,2+r()*3,'rgba(110,255,130,0.3)');
+              luz(x,y-16,34);
+            }
+          }
+        }else if(n===60){
+          // Corredor das Sombras: corredor em perspectiva, portas e olhos no escuro
+          const fx=w/2,fy=h*0.42;
+          ctx.strokeStyle='rgba(150,150,200,0.13)';ctx.lineWidth=2;
+          for(const [x,y] of [[0,0],[w,0],[0,h],[w,h],[w*0.3,h],[w*0.7,h]]){ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(x,y);ctx.stroke()}
+          for(let i=1;i<=5;i++){
+            const e=i*i/28;
+            ctx.strokeRect(fx-fx*e,fy-fy*e,w*e,h*e);
+          }
+          ctx.fillStyle='#030306';ctx.fillRect(fx-34,fy-30,68,58);
+          for(const x of [w*0.07,w*0.93]){
+            for(const y of [h*0.28,h*0.68]){
+              ctx.fillStyle='#08080e';ctx.fillRect(x-20,y-34,40,68);
+              ovalFinal(x,y-34,20,14,'#08080e');
+              ovalFinal(x-7,y-12,3,2,'rgba(190,170,255,0.8)');ovalFinal(x+7,y-12,3,2,'rgba(190,170,255,0.8)');
+              luz(x,y-12,20);
+            }
+          }
+          for(let i=0;i<9*qtd;i++)ovalFinal(r()*w,h*0.5+r()*h*0.5,30+r()*50,8+r()*12,'rgba(0,0,0,0.28)');
+          luz(fx,fy,50);
+        }else if(n===70){
+          // Guardiões: estátuas com escudo e lança, braseiros e piso de salão
+          ctx.strokeStyle='rgba(200,150,80,0.12)';ctx.lineWidth=2;
+          for(let x=0;x<w;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}
+          for(let y=0;y<h;y+=80){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+          anel(w/2,h/2,80,'rgba(220,170,80,0.22)',6);
+          selo(w/2,h/2,56,4,0,'rgba(220,170,80,0.28)');
+          for(const x of [w*0.07,w*0.93]){
+            for(const y of [h*0.36,h*0.76]){
+              ovalFinal(x,y+36,30,7,'rgba(0,0,0,0.4)');
+              ctx.fillStyle='#57483a';ctx.fillRect(x-15,y-16,30,50);
+              ovalFinal(x,y-25,11,12,'#6b5a48');
+              pontaFinal(x,y-35,5,-14,'#a83a2a');
+              ctx.fillStyle='#8a7048';ctx.fillRect(x+19,y-48,3,82);
+              pontaFinal(x+20,y-48,6,-13,'#c9c2b0');
+              ovalFinal(x-13,y+6,13,18,'#7a5a2a');
+              anel(x-13,y+6,6,'#d8b060',2);
+            }
+          }
+          for(const x of [w*0.25,w*0.75]){
+            ctx.fillStyle='#3a2410';ctx.fillRect(x-14,h-42,28,9);ctx.fillRect(x-3,h-34,6,22);
+            for(let k=-1;k<=1;k++)pontaFinal(x+k*8,h-42,6,-14-r()*9,'#ff8a2a');
+            luz(x,h-52,38);
+          }
+        }else{
+          // Colossos Finais: cabeças de colossos caídos, pilares quebrados e lava
+          for(let i=0;i<10*qtd;i++){
+            const x=r()*w,y=r()*h,semente=Math.floor(r()*9999)+1;
+            riscoTorto(x,y,r()*6,6,22,9,'rgba(255,40,10,0.14)',sorteioFixo(semente));
+            riscoTorto(x,y,r()*6,6,22,2,'rgba(255,110,50,0.4)',sorteioFixo(semente));
+            if(i%2===0)luz(x,y,24);
+          }
+          for(const [x,y] of [[w*0.09,h*0.7],[w*0.91,h*0.34]]){
+            pedraFinal(x,y,52,'#4a2a2c',r);
+            pontaFinal(x-30,y-28,10,-36,'#8a7a66');
+            pontaFinal(x+30,y-28,10,-36,'#8a7a66');
+            ctx.fillStyle='#14070a';ctx.fillRect(x-30,y-16,60,8);
+            ovalFinal(x-16,y-4,8,4,'#ff3a1a');ovalFinal(x+16,y-4,8,4,'#ff3a1a');
+            luz(x-16,y-4,20);luz(x+16,y-4,20);
+          }
+          for(let x=0;x<w;x+=80){pedraFinal(x,0,28+r()*22,'#2c1416',r);pedraFinal(x+40,h,28+r()*22,'#2c1416',r)}
+          for(let i=0;i<14*qtd;i++)pedraFinal(r()*w,r()*h,5+r()*9,'rgba(0,0,0,0.35)',r);
+        }
+      }
+
       // Desenho parado de cada andar; devolve em "luzes" os pontos que vão pulsar
       function pintarCenarioFinal(n,luzes){
         const w=VW,h=VH,r=sorteioFixo(n*977);
@@ -965,7 +1291,11 @@
           ctx.fillRect(r()*w,r()*h,2+r()*5,2+r()*3);
         }
 
-        if(n===90){
+        if(n<=10){
+          pintarCenarioInicial(n,luzes,r);
+        }else if(n<=80){
+          pintarCenarioMeio(n,luzes,r);
+        }else if(n===90){
           // portal: anéis, braços em espiral e pedras com runas
           for(let i=1;i<=5;i++)anel(w/2,h/2,i*34,'rgba(150,80,255,'+(0.3-i*0.04)+')',3);
           for(let i=0;i<6;i++)riscoTorto(w/2,h/2,i*Math.PI/3,9,22,2,'rgba(190,120,255,0.18)',r);
@@ -1141,7 +1471,7 @@
         if(tema.poeira){
           ctx.fillStyle=tema.luz;
           ctx.globalAlpha=0.3;
-          const total=isMobile?14:30;
+          const total=(isMobile?14:30)/(tema.leve?2:1);
           for(let i=0;i<total;i++){
             const anda=(i*97+t*(12+i%5*5)*tema.poeira)%VH;
             ctx.fillRect((i*173)%VW+Math.sin(t+i)*8,(anda+VH)%VH,2,2);
